@@ -39,3 +39,17 @@ h1 {
     width: 50px;
     margin: 0 auto;
 }
+
+.ctrl-mode button:not(.reset-btn),
+.ctrl-mode .el-radio-button,
+.ctrl-mode .el-button:not(.reset-btn) {
+    visibility: hidden;
+}
+
+.reset-btn {
+    display: block;
+    margin: 0 0 12px auto;
+    padding: 8px 16px;
+    font-size: 14px;
+    cursor: pointer;
+}

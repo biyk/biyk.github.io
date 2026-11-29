@@ -1,5 +1,6 @@
 <template>
-    <div class="container">
+    <div class="container" :class="{ 'ctrl-mode': ctrlMode }">
+        <button v-if="ctrlMode" class="reset-btn" @click="onReset">Ресет</button>
         <h1 :title="log.today_points">{{hero.hero_name}} {{parseFloat(hero.hero_money).toFixed(0)}} ({{ currentTime }})</h1>
         <el-tabs v-model="activeTab">
             <el-tab-pane label="Календарь" name="calendar">
@@ -38,7 +39,8 @@ export default {
             currentTime: formatDateTime(),
             authTimer: null,
             signoutLabel: null,
-            log:{}
+            log:{},
+            ctrlMode: false
         };
     },
     components: {
@@ -83,11 +85,29 @@ export default {
             const left = formatAuthLeft(localStorage.getItem('gapi_token_expires'));
             button.textContent = left;
         },
+        onReset() {
+            // Функционал будет описан/реализован позже
+        },
+        handleCtrlDown(e) {
+            if (e.key === 'Control') this.ctrlMode = true;
+        },
+        handleCtrlUp(e) {
+            if (e.key === 'Control') this.ctrlMode = false;
+        },
+        handleWindowBlur() {
+            this.ctrlMode = false;
+        },
     },
     beforeUnmount() {
         clearInterval(this.authTimer);
+        window.removeEventListener('keydown', this.handleCtrlDown);
+        window.removeEventListener('keyup', this.handleCtrlUp);
+        window.removeEventListener('blur', this.handleWindowBlur);
     },
     async mounted() {
+        window.addEventListener('keydown', this.handleCtrlDown);
+        window.addEventListener('keyup', this.handleCtrlUp);
+        window.addEventListener('blur', this.handleWindowBlur);
         this.$store.dispatch("hero/initHero");
         this.timer = setInterval(() => {
             this.currentTime = formatDateTime();

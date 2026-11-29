@@ -716,7 +716,7 @@ export class GoogleSheetDB {
         window.GoogleSheetDB = this;
     }
 
-    async waitGoogle(timeout = 10000) {
+    async waitGoogle(timeout = 30000) {
         //console.trace('ждем гугла');
         const startTime = Date.now();
         while (!(this.gapiInited && this.gisInited)) {
@@ -788,10 +788,24 @@ export class GoogleSheetDB {
     }
 
     async initializeGapiClient() {
-        await gapi.client.init({
-            apiKey: this.apiKey,
-            discoveryDocs: [DISCOVERY_DOC_CALENDAR, DISCOVERY_DOC_SHEETS, DISCOVERY_DOC_DRIVE],
-        });
+        try {
+            await gapi.client.init({
+                apiKey: this.apiKey,
+                discoveryDocs: [DISCOVERY_DOC_CALENDAR, DISCOVERY_DOC_SHEETS, DISCOVERY_DOC_DRIVE],
+            });
+        } catch (e) {
+            console.error('[gapi] client.init failed, retrying in 2s…', e);
+            await new Promise(r => setTimeout(r, 2000));
+            try {
+                await gapi.client.init({
+                    apiKey: this.apiKey,
+                    discoveryDocs: [DISCOVERY_DOC_CALENDAR, DISCOVERY_DOC_SHEETS, DISCOVERY_DOC_DRIVE],
+                });
+            } catch (e2) {
+                console.error('[gapi] client.init failed again', e2);
+                return;
+            }
+        }
 
         if (this.storedToken) {
             try {
@@ -941,28 +955,44 @@ export class GoogleSheetDB {
     }
 }
 
-function loadScriptOnce({src, onload, async = true, defer = true}) {
+function loadScriptOnce({src, onload, async = true, defer = true, retries = 2}) {
     // Проверяем, не загружен ли уже скрипт
     const existingScript = Array.from(document.getElementsByTagName('script'))
         .find(script => script.src === src);
 
     if (existingScript) {
-        console.log(`Скрипт уже загружен: ${src}`);
-        onload();
+        // Скрипт в DOM: если глобал уже есть — сразу onload, иначе ждём загрузки
+        // (скрипт мог быть ещё в процессе загрузки при повторном монтировании)
+        if (existingScript.dataset.loaded === '1') {
+            onload && onload();
+            return;
+        }
+        existingScript.addEventListener('load', () => onload && onload(), { once: true });
+        existingScript.addEventListener('error', () => {
+            existingScript.remove();
+            loadScriptOnce({ src, onload, async, defer, retries });
+        }, { once: true });
         return;
     }
 
-    // Создаём новый <script> элемент
-    const script = document.createElement('script');
-    script.src = src;
-    script.async = async;
-    script.defer = defer;
-    if (onload && typeof onload === 'function') {
-        script.onload = onload;
-    }
-
-    // Вставляем скрипт в <head>
-    document.head.appendChild(script);
+    const attempt = (left) => {
+        const script = document.createElement('script');
+        script.src = src;
+        script.async = async;
+        script.defer = defer;
+        script.onload = () => { script.dataset.loaded = '1'; onload && onload(); };
+        script.onerror = () => {
+            script.remove();
+            if (left > 0) {
+                console.warn(`[gapi] failed to load ${src}, retrying (${left} left)…`);
+                setTimeout(() => attempt(left - 1), 1500);
+            } else {
+                console.error(`[gapi] failed to load ${src} after retries`);
+            }
+        };
+        document.head.appendChild(script);
+    };
+    attempt(retries);
 }
 
 

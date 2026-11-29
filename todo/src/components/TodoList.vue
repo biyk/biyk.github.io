@@ -45,18 +45,27 @@
 
 
             <div v-if="!todo.completed && !isBusy(todo.task_uuid) && visiblePopover !== todo.task_uuid" class="buttons">
-                <!-- Кнопки Старт / Стоп -->
-                <span style="margin-right: 8px;">
-                    <button class="start" v-if="todo.start_date == 0" @click="startTask(todo)">▶️</button>
-                    <span v-else>
-                      <button  class="pause" @click.stop="pauseTask(todo)">⏸</button>
+                <template v-if="ctrlMode">
+                    <button
+                        v-if="parseInt(todo.start_date) != 0"
+                        class="reset-btn"
+                        @click.stop="restartTask(todo)"
+                    >Ресет</button>
+                </template>
+                <template v-else>
+                    <!-- Кнопки Старт / Стоп -->
+                    <span style="margin-right: 8px;">
+                        <button class="start" v-if="todo.start_date == 0" @click="startTask(todo)">▶️</button>
+                        <span v-else>
+                          <button  class="pause" @click.stop="pauseTask(todo)">⏸</button>
+                        </span>
                     </span>
-                </span>
-                <span  v-if="todo.start_date == 0" class="done" @click.stop="toggleTodo(todo, 'done')">✅</span>
-                <span v-else class="done" >
-                    <button @click.stop="toggleTodo(todo, 'stop')">⏹</button>
-                </span>
-                <span v-if="selectedFilter==='calendar'" class="delete" @click.stop="deleteTodo(todo)" title="Нет возможности, нет сил сделать">ⓧ</span>
+                    <span  v-if="todo.start_date == 0" class="done" @click.stop="toggleTodo(todo, 'done')">✅</span>
+                    <span v-else class="done" >
+                        <button @click.stop="toggleTodo(todo, 'stop')">⏹</button>
+                    </span>
+                    <span v-if="selectedFilter==='calendar'" class="delete" @click.stop="deleteTodo(todo)" title="Нет возможности, нет сил сделать">ⓧ</span>
+                </template>
             </div>
         </li>
 
@@ -168,6 +177,10 @@ export default {
         filter: {
             type: String,
             default: 'all'
+        },
+        ctrlMode: {
+            type: Boolean,
+            default: false
         }
     },
     methods: {
@@ -377,6 +390,14 @@ export default {
                 todo.start_date = Date.now(); // текущее время в миллисекундах
             }
             this.$store.dispatch("todos/updateTodo", { ...todo });
+        },
+        restartTask(todo) {
+            this.doAuth();
+            if (parseInt(todo.start_date) === 0) return;
+            const next = { ...todo };
+            next.start_date = Date.now();
+            next.task_finish_date = 0;
+            this.$store.dispatch("todos/updateTodo", { ...next });
         },
         async pauseTask(todo) {
             this.doAuth();

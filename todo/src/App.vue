@@ -1,10 +1,9 @@
 <template>
     <div class="container" :class="{ 'ctrl-mode': ctrlMode }">
-        <button v-if="ctrlMode" class="reset-btn" @click="onReset">Ресет</button>
         <h1 :title="log.today_points">{{hero.hero_name}} {{parseFloat(hero.hero_money).toFixed(0)}} ({{ currentTime }})</h1>
         <el-tabs v-model="activeTab">
             <el-tab-pane label="Календарь" name="calendar">
-                <TodoList filter="calendar"  />
+                <TodoList filter="calendar" :ctrl-mode="ctrlMode" />
             </el-tab-pane>
             <el-tab-pane label="Добавить" name="new">
                 <TodoNew />
@@ -84,9 +83,6 @@ export default {
             if (this.signoutLabel === null) this.signoutLabel = button.textContent.trim();
             const left = formatAuthLeft(localStorage.getItem('gapi_token_expires'));
             button.textContent = left;
-        },
-        onReset() {
-            // Функционал будет описан/реализован позже
         },
         handleCtrlDown(e) {
             if (e.key === 'Control') this.ctrlMode = true;

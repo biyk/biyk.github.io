@@ -56,6 +56,7 @@ export async function calcExecutions(store){
     let week_time = 0;
     let month_time = 0;
     let h24_time = 0;
+    let sleep_week_time = 0;
 
     let now = new Date();
     let startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -88,6 +89,11 @@ export async function calcExecutions(store){
             // Добавляем только уникальные дни
             let dayKey = new Date(execDate).toDateString();
             weekDaysWithData.add(dayKey);
+
+            const title = (item.task_title || '').toString().toLowerCase();
+            if (/(?:^|[^а-яёa-z0-9])сон(?:[^а-яёa-z0-9]|$)/i.test(title)) {
+                sleep_week_time += execution_time;
+            }
         }
 
         // Месяц назад от сегодня
@@ -108,7 +114,8 @@ export async function calcExecutions(store){
     let week = weekDaysWithData.size > 0 ? Math.round(week_time*100 / weekDaysWithData.size)/100 : 0;
     let month = monthDaysWithData.size > 0 ? Math.round(month_time*100 / monthDaysWithData.size)/100 : 0;
 
-    let calc ={ today, week, month , averageCalc, prevAvg, today_points, h24_time};
+    let sleep_week_avg = Math.round((sleep_week_time / 7) * 100) / 100;
+    let calc ={ today, week, month , averageCalc, prevAvg, today_points, h24_time, sleep_week_avg};
 
     store.dispatch("settings/calcSettings", calc)
     return calc

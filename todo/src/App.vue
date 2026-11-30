@@ -85,6 +85,12 @@ export default {
             const left = formatAuthLeft(localStorage.getItem('gapi_token_expires'));
             button.textContent = left;
         },
+        renderSleepCost() {
+            const el = document.getElementById('sleep_week_cost');
+            if (!el) return;
+            const val = this.log && this.log.sleep_week_avg;
+            el.textContent = (val === 0 || val) ? `😴 ${val}` : '';
+        },
         handleCtrlDown(e) {
             if (e.key === 'Control') this.ctrlMode = true;
         },
@@ -115,6 +121,7 @@ export default {
             this.renderAuthCountdown();
         }, 1000);
         this.log = await calcExecutions(this.$store);
+        this.renderSleepCost();
     }
 }
 </script>

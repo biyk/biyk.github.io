@@ -17,8 +17,10 @@ const NOW_SEC = Math.floor(NOW_MS / 1000);
 function makeVm() {
     return {
         signoutLabel: null,
+        log: {},
         $store: { dispatch: vi.fn() },
         renderAuthCountdown: App.methods.renderAuthCountdown,
+        renderSleepCost: App.methods.renderSleepCost,
     };
 }
 

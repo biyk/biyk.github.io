@@ -147,6 +147,7 @@ describe('busy-лок в TodoList', () => {
         await wrapper.vm.$nextTick();
         expect(wrapper.find('.buttons').exists()).toBe(false);
 
+        await flushMicrotasks();
         vi.advanceTimersByTime(300);
         await flushMicrotasks();
         await wrapper.vm.$nextTick();

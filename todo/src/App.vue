@@ -31,6 +31,7 @@ import Shop from "@/components/Shop.vue";
 import {calcExecutions} from "@/utils/tasks.js";  // ← 🔥
 import { formatDateTime } from "@/utils/format.js"
 import { formatAuthLeft } from "@/utils/auth.js"
+import { initGoogleAuth } from "@/utils/googleAuth.js"
 
 export default {
     data() {
@@ -101,6 +102,7 @@ export default {
         window.removeEventListener('blur', this.handleWindowBlur);
     },
     async mounted() {
+        initGoogleAuth();
         window.addEventListener('keydown', this.handleCtrlDown);
         window.addEventListener('keyup', this.handleCtrlUp);
         window.addEventListener('blur', this.handleWindowBlur);

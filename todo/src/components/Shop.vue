@@ -20,6 +20,7 @@
 
 import {GoogleSheetDB, Table} from "../../../dnd/static/js/db/google.js";
 import {generateUUIDv4} from "@/utils/uuid.js";
+import { ensureAuth } from "@/utils/googleAuth.js";
 
 export default {
     name: 'ProductList',
@@ -60,14 +61,11 @@ export default {
             }
             return Number(calc.week) || 0;
         },
-        doAuth() {
-            let api = window.GoogleSheetDB || new GoogleSheetDB();
-            if (api.expired()){
-                document.getElementById('authorize_button').click()
-            }
+        async doAuth() {
+            await ensureAuth();
         },
         async buyProduct(product) {
-            this.doAuth();
+            await this.doAuth();
             if (this.buying) return;
             this.buying = true;
             try {

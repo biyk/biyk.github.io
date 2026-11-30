@@ -78,6 +78,7 @@ import {calcExecutions, makeTaskDone, setTaskCompleted, setTaskToCalendar, sumEx
 import {addEvent, deleteEvent, listEvents, updateEvent} from "@/utils/calendar.js";
 import {toNumber} from "@/utils/numbers.js";
 import throttle from 'lodash/throttle';
+import { ensureAuth } from "@/utils/googleAuth.js";
 
 export default {
     data() {
@@ -225,7 +226,7 @@ export default {
         },
 
         async toggleTodo(todo, reason = 'done') {
-            this.doAuth();
+            await this.doAuth();
             let task_uuid = todo.task_uuid
             if (this.busyUuids.has(task_uuid)) {
                 console.log('[toggleTodo] ПРОПУЩЕНО — busy-лок:', task_uuid, todo.task_title);
@@ -343,7 +344,7 @@ export default {
             }
         },
         deleteTodo: throttle(async function (task) {
-            this.doAuth();
+            await this.doAuth();
             task = { ...task };
             let task_uuid = task.task_uuid;
             if (this.busyUuids.has(task_uuid)) return;
@@ -381,8 +382,8 @@ export default {
         togglePopover(uuid) {
             this.visiblePopover = this.visiblePopover === uuid ? null : uuid;
         },
-        startTask(todo) {
-            this.doAuth();
+        async startTask(todo) {
+            await this.doAuth();
             todo = { ...todo };
             if (todo.task_finish_date){
                 todo.start_date = Date.now() - todo.task_finish_date;
@@ -391,8 +392,8 @@ export default {
             }
             this.$store.dispatch("todos/updateTodo", { ...todo });
         },
-        restartTask(todo) {
-            this.doAuth();
+        async restartTask(todo) {
+            await this.doAuth();
             if (parseInt(todo.start_date) === 0) return;
             const next = { ...todo };
             next.start_date = Date.now();
@@ -400,7 +401,7 @@ export default {
             this.$store.dispatch("todos/updateTodo", { ...next });
         },
         async pauseTask(todo) {
-            this.doAuth();
+            await this.doAuth();
             if (this.busyUuids.has(todo.task_uuid)) {
                 console.log('[pauseTask] ПРОПУЩЕНО — busy-лок:', todo.task_uuid, todo.task_title);
                 return;
@@ -418,11 +419,8 @@ export default {
                 console.log('[pauseTask] setTimeout(600): task_finish_date=1, start_date=0 → updateTodo:', todo.task_uuid);
             }, 600)
         },
-        doAuth() {
-            let api = window.GoogleSheetDB || new GoogleSheetDB();
-            if (api.expired()){
-                document.getElementById('authorize_button').click()
-            }
+        async doAuth() {
+            await ensureAuth();
         }
     },
     async mounted() {

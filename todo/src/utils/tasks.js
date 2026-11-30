@@ -91,7 +91,7 @@ export async function calcExecutions(store){
             weekDaysWithData.add(dayKey);
 
             const title = (item.task_title || '').toString().toLowerCase();
-            if (/(?:^|[^а-яёa-z0-9])сон(?:[^а-яёa-z0-9]|$)/i.test(title)) {
+            if (title.includes('сон') || title.includes('спать') || title.includes('sleep')) {
                 sleep_week_time += execution_time;
             }
         }
@@ -115,6 +115,40 @@ export async function calcExecutions(store){
     let month = monthDaysWithData.size > 0 ? Math.round(month_time*100 / monthDaysWithData.size)/100 : 0;
 
     let sleep_week_avg = Math.round((sleep_week_time / 7) * 100) / 100;
+    // Google Calendar — основной источник для сна: ищем события "СОН/спать/sleep" за 7 дней
+    try {
+        if (window.gapi && gapi.client && gapi.client.calendar) {
+            const now = new Date();
+            const weekAgo = new Date(now.getTime() - 7 * 86400000);
+            const res = await gapi.client.calendar.events.list({
+                calendarId: 'primary',
+                timeMin: weekAgo.toISOString(),
+                timeMax: now.toISOString(),
+                singleEvents: true,
+                orderBy: 'startTime',
+                maxResults: 2500
+            });
+            const items = (res && res.result && res.result.items) ? res.result.items : [];
+            const sleepMins = items.reduce((sum, ev) => {
+                const title = ((ev.summary || '') + '').toLowerCase();
+                if (!(title.includes('сон') || title.includes('спать') || title.includes('sleep'))) return sum;
+                const st = new Date(ev.start.dateTime || ev.start.date).getTime();
+                const en = new Date(ev.end.dateTime || ev.end.date).getTime();
+                const mins = (en - st) / 60000;
+                return sum + (isFinite(mins) && mins > 0 ? mins : 0);
+            }, 0);
+            if (items.length > 0) {
+                sleep_week_avg = Math.round((sleepMins / 7) * 100) / 100;
+                console.log('[sleep_week_avg] calendar total minutes 7d:', sleepMins, 'avg/day:', sleep_week_avg);
+            } else {
+                console.log('[sleep_week_avg] calendar empty, fallback task_executions total minutes 7d:', sleep_week_time, 'avg/day:', sleep_week_avg);
+            }
+        } else {
+            console.log('[sleep_week_avg] gapi.calendar unavailable, fallback task_executions total minutes 7d:', sleep_week_time, 'avg/day:', sleep_week_avg);
+        }
+    } catch (e) {
+        console.warn('[sleep_week_avg] calendar fetch failed, fallback task_executions', e);
+    }
     let calc ={ today, week, month , averageCalc, prevAvg, today_points, h24_time, sleep_week_avg};
 
     store.dispatch("settings/calcSettings", calc)

@@ -108,9 +108,6 @@
         position: relative;
         z-index: 1;
     }
-    .task:before {
-        /*content: "\2002";*/
-    }
 
     .buttons .start {
         font-size: x-large;

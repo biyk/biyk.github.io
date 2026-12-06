@@ -401,7 +401,11 @@ export async function makeTaskDone(task, store, options = {}) {
         task_finish_date: updatedTask.task_finish_date, completed: updatedTask.completed, money_reward
     });
 
-    if (deleted || repeat_mode === '5' || skipReward) return;
+    if (deleted || repeat_mode === '5' || skipReward) {
+    console.log('[makeTaskDone] Задача удалена или режим 5 или пропуск награды — награда не начисляется');
+    return;
+}
+console.log('[makeTaskDone] Награда начисляется');
 
     let hero = {...store.getters["hero/getHero"]}; // создаем копию объекта
 
@@ -441,12 +445,12 @@ export async function  setTaskCompleted(){
 }
 
 
-export async function setTaskToCalendar() {
+export async function setTaskToCalendar(task, store) {
     //получаем список задач на сегодня
-    this.$store.dispatch("todos/initTodos");
+    store.dispatch("todos/initTodos");
 
     //список всех задач
-    let all = this.$store.getters["todos/getTodos"].sort((a, b) => a.task_sort - b.task_sort);
+    let all = store.getters["todos/getTodos"].sort((a, b) => a.task_sort - b.task_sort);
     const now = new Date();
     //const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 0, 0).getTime();
     const today = now.getTime();
@@ -514,7 +518,7 @@ export async function setTaskToCalendar() {
     }
 
     await scheduleTasks();
-    await listEvents(this.$store);
+    await listEvents(store);
 }
 
 export function taskDate(date){

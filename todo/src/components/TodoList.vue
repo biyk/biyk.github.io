@@ -417,6 +417,9 @@ export default {
                 next.start_date = 0;
                 this.$store.dispatch("todos/updateTodo", next);
                 console.log('[pauseTask] setTimeout(600): task_finish_date=1, start_date=0 → updateTodo:', todo.task_uuid);
+
+            // Add a call to setTaskToCalendar when the task is paused
+                // setTaskToCalendar(next, this.$store);
             }, 600)
         },
         async doAuth() {

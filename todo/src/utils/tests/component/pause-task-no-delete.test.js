@@ -97,26 +97,83 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('pauseTask не удаляет старое событие', () => {
-    it('пауза запущенной задачи не вызывает deleteEvent', async () => {
-        const todo = makeTodo({ start_date: Date.now(), task_finish_date: 0 });
+describe('пауза не удаляет и не перезаписывает старые события календаря', () => {
+    it('пауза при уже существующем событии добавляет новое, а старое оставляет как есть', async () => {
+        const todo = makeTodo({ start_date: Date.now() - 5 * 60000, task_finish_date: 0 });
         const { wrapper } = await mountList([todo]);
 
-        // Имитируем существующее событие в календаре
+        // В календаре уже лежит событие предыдущей паузы
         mocks.listEvents.mockResolvedValue([
-            { id: 'ev1', summary: todo.task_title, description: todo.task_uuid, colorId: '1' },
+            { id: 'ev1', summary: todo.task_title, description: todo.task_uuid, colorId: '7' },
         ]);
 
         await wrapper.vm.pauseTask(todo);
         await wrapper.vm.$nextTick();
 
-        // Убеждаемся, что deleteEvent не вызывается
+        // Старое событие не удаляется и не перезаписывается
         expect(mocks.deleteEvent).not.toHaveBeenCalled();
+        expect(mocks.updateEvent).not.toHaveBeenCalled();
 
-        // Убеждаемся, что updateEvent вызывается для обновления существующего события
-        expect(mocks.updateEvent).toHaveBeenCalledTimes(1);
+        // Новый отрезок пишется отдельным событием
+        expect(mocks.addEvent).toHaveBeenCalledTimes(1);
+    });
 
-        // Проверяем, что addEvent не вызывается
-        expect(mocks.addEvent).not.toHaveBeenCalled();
+    it('две паузы подряд → два отдельных события, ни одно не удалено', async () => {
+        const todo = makeTodo({ start_date: Date.now() - 5 * 60000, task_finish_date: 0 });
+        const { wrapper } = await mountList([todo]);
+
+        mocks.listEvents.mockResolvedValue([]);
+
+        await wrapper.vm.pauseTask(todo);
+        vi.advanceTimersByTime(600);
+        await flushMicrotasks();
+
+        mocks.listEvents.mockResolvedValue([
+            { id: 'ev1', summary: todo.task_title, description: todo.task_uuid, colorId: '7' },
+        ]);
+
+        await wrapper.vm.pauseTask({ ...todo, start_date: Date.now() - 3 * 60000 });
+        await wrapper.vm.$nextTick();
+
+        expect(mocks.addEvent).toHaveBeenCalledTimes(2);
+        expect(mocks.deleteEvent).not.toHaveBeenCalled();
+        expect(mocks.updateEvent).not.toHaveBeenCalled();
+    });
+
+    it('первая фиксация за день штрафует задачу (break_multiplier/repeat_index/task_sort)', async () => {
+        const todo = makeTodo({ start_date: Date.now() - 5 * 60000, task_finish_date: 0 });
+        const { wrapper } = await mountList([todo]);
+
+        // сегодня событий по задаче ещё нет
+        mocks.listEvents.mockResolvedValue([]);
+
+        await wrapper.vm.pauseTask(todo);
+        vi.advanceTimersByTime(300);
+        await flushMicrotasks();
+
+        expect(mocks.makeTaskDone).toHaveBeenCalledTimes(1);
+        const passed = mocks.makeTaskDone.mock.calls[0][0];
+        expect(Number(passed.break_multiplier)).toBe(1);
+        expect(Number(passed.repeat_index)).toBeCloseTo(0.9, 5);
+        expect(Number(passed.task_sort)).toBeCloseTo(-0.02, 5);
+    });
+
+    it('повторная пауза (событие уже есть) не штрафует задачу повторно', async () => {
+        const todo = makeTodo({ start_date: Date.now() - 5 * 60000, task_finish_date: 0 });
+        const { wrapper } = await mountList([todo]);
+
+        mocks.listEvents.mockResolvedValue([
+            { id: 'ev1', summary: todo.task_title, description: todo.task_uuid, colorId: '7' },
+        ]);
+
+        await wrapper.vm.pauseTask(todo);
+        vi.advanceTimersByTime(300);
+        await flushMicrotasks();
+
+        expect(mocks.makeTaskDone).toHaveBeenCalledTimes(1);
+        const passed = mocks.makeTaskDone.mock.calls[0][0];
+        expect(Number(passed.break_multiplier)).toBe(0);
+        expect(Number(passed.repeat_index)).toBeCloseTo(1, 5);
+        expect(Number(passed.task_sort)).toBeCloseTo(0, 5);
     });
 });

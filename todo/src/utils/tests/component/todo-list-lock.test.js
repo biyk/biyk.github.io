@@ -192,10 +192,12 @@ describe('busy-лок в TodoList', () => {
         const started = await wrapper.vm.toggleTodo(todo);
         await wrapper.vm.$nextTick();
 
-        // задача выполняется повторно — существующее событие обновляется, дубль-события нет
+        // задача выполняется повторно — новый отрезок пишется отдельным событием,
+        // старое событие за сегодня остаётся в календаре
         expect(started).toBe(true);
-        expect(mocks.addEvent).not.toHaveBeenCalled();
-        expect(mocks.updateEvent).toHaveBeenCalledTimes(1);
+        expect(mocks.addEvent).toHaveBeenCalledTimes(1);
+        expect(mocks.updateEvent).not.toHaveBeenCalled();
+        expect(mocks.deleteEvent).not.toHaveBeenCalled();
 
         vi.advanceTimersByTime(300);
         await flushMicrotasks();
@@ -206,7 +208,7 @@ describe('busy-лок в TodoList', () => {
         expect(wrapper.find('.buttons').exists()).toBe(true);
     });
 
-    it('пауза запущенной задачи, уже выполненной сегодня (colorId=7): задача завершается повторно, событие обновляется', async () => {
+    it('пауза запущенной задачи, уже выполненной сегодня (colorId=7): задача завершается повторно, событие добавляется', async () => {
         const todo = makeTodo({ start_date: Date.now(), task_finish_date: 0 });
         const { wrapper } = await mountList([todo]);
 
@@ -217,9 +219,11 @@ describe('busy-лок в TodoList', () => {
         await wrapper.vm.pauseTask(todo);
         await wrapper.vm.$nextTick();
 
-        // останавливать запущенную задачу можно — существующее событие colorId=7 обновляется
-        expect(mocks.addEvent).not.toHaveBeenCalled();
-        expect(mocks.updateEvent).toHaveBeenCalledTimes(1);
+        // останавливать запущенную задачу можно — новый отрезок пишется отдельным событием,
+        // старое событие colorId=7 не удаляется и не перезаписывается
+        expect(mocks.addEvent).toHaveBeenCalledTimes(1);
+        expect(mocks.updateEvent).not.toHaveBeenCalled();
+        expect(mocks.deleteEvent).not.toHaveBeenCalled();
 
         // makeTaskDone вызывается повторно (безлимит: каждая пауза = фиксация с наградой)
         vi.advanceTimersByTime(300);

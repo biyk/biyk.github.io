@@ -23,10 +23,28 @@ const SMOKE_INIT = `
         sheets: {
             'test-id::real_life_tasks': {
                 header: TASKS_HEADER,
+                // строго по TASKS_HEADER: date_mode = '1' (при '0' makeTaskDone умножает награду на 0)
                 rows: [[
-                    'Глобальные задачи', '30', 'smoke: двойная отметка', 'test-uuid-1',
-                    '98.28', '0', '0', String(now), '1', '0', '0', '0', '0', '0',
-                    '0', '0', '', '', '', String(now)
+                    'Глобальные задачи',   // task_title
+                    '30',                  // task_time
+                    'smoke: двойная отметка', // task_description
+                    'test-uuid-1',         // task_uuid
+                    '98.28',               // task_sort
+                    '0',                   // task_color
+                    '0',                   // start_date
+                    String(now),           // task_date
+                    '1',                   // repeat_index
+                    '0',                   // repeat_days_of_week
+                    '0',                   // repeat_mode
+                    '1',                   // date_mode
+                    '0',                   // money_reward
+                    '0',                   // break_multiplier
+                    '0',                   // task_finish_date
+                    '0',                   // number_of_executions
+                    '',                    // excludes
+                    '',                    // task_before
+                    '',                    // task_after
+                    String(now)            // last_execution
                 ]]
             },
             'test-id::real_life_hero': {
@@ -241,9 +259,9 @@ test('двойная отметка задачи в UI: двойной клик 
         taskExecCount: window.__smoke.sheets['test-id::real_life_tasks'].rows[0][15],
     }));
 
-    // событие не дублируется (обновляется существующее), но выполнение и награда прибавляются
-    expect(snap.eventsInsert).toBe(1);
-    expect(snap.events).toBe(1);
+    // повторная отметка = новый отрезок отдельным событием; старое событие не удаляется и не перезаписывается
+    expect(snap.eventsInsert).toBe(2);
+    expect(snap.events).toBe(2);
     expect(snap.executions).toBe(2);
     expect(Number(snap.taskExecCount)).toBe(2);
 
@@ -255,7 +273,8 @@ test('двойная отметка задачи в UI: двойной клик 
     expect(moneyInH1(h1AfterSecond), `h1: ${h1AfterSecond}`).toBe(String(Math.round(100 + totalGoldB)));
 
     // Часть C: пользователь снова запускает задачу (▶️), таймер идёт, затем жмёт ⏸.
-    // Пауза = очередная фиксация с наградой (безлимит), событие обновляется, а не дублируется.
+    // Пауза = очередная фиксация с наградой (безлимит), отрезок пишется новым событием,
+    // ранее записанные события за сегодня остаются в календаре.
     await page.locator('.task .start').click();
     await page.waitForTimeout(1200); // даём таймеру пойти
 
@@ -285,9 +304,9 @@ test('двойная отметка задачи в UI: двойной клик 
     expect(String(snap.taskFinishDate)).toBe('1');
     // выполнение засчитано (номер увеличился)...
     expect(Number(snap.executionsCount)).toBe(3);
-    // ...событие обновляется, но не дублируется; каждая пауза = новая запись и награда
-    expect(snap.eventsInsert).toBe(1);
-    expect(snap.events).toBe(1);
+    // ...событие добавляется отдельным отрезком, старые события остаются; каждая пауза = новая запись и награда
+    expect(snap.eventsInsert).toBe(3);
+    expect(snap.events).toBe(3);
     expect(snap.executions).toBe(3);
 
     const totalGoldC = snap.execRows.reduce((s, r) => s + Number(r[3]), 0);

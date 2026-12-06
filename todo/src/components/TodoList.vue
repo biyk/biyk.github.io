@@ -75,7 +75,7 @@
 <script>
 import '../assets/styles/components/TodoList.css';
 import {calcExecutions, makeTaskDone, setTaskCompleted, setTaskToCalendar, sumExecutedMinutesToday, taskDate, taskSort} from "@/utils/tasks.js";
-import {addEvent, deleteEvent, listEvents, updateEvent} from "@/utils/calendar.js";
+import {addEvent, deleteEvent, listEvents} from "@/utils/calendar.js";
 import {toNumber} from "@/utils/numbers.js";
 import throttle from 'lodash/throttle';
 import { ensureAuth } from "@/utils/googleAuth.js";
@@ -299,18 +299,17 @@ export default {
                 let list = await listEvents(this.$store);
 
                 let exist = list.filter(event => event.description?.includes(task_uuid));
+                const hadEventToday = exist.length > 0;
 
-                // если событие уже есть (задача в работе или уже выполнена) — обновляем его,
-                // иначе добавляем новое; повторная отметка/пауза всегда завершают задачу с наградой
-                if (exist.length) {
-                    console.log('[toggleTodo] событие уже есть → updateEvent:', { id: exist[0].id, colorId: exist[0].colorId, summary: exist[0].summary });
-                    event.summary = exist[0].summary;
-                    event.id = exist[0].id
-                    await updateEvent(event)
-                } else {
-                    console.log('[toggleTodo] события нет → addEvent (новое)');
-                    await addEvent(event);
-                    //т.к. задача была не на сегодня
+                // Пауза/стоп/✅ фиксируют ОТРЕЗОК работы отдельным событием в календаре.
+                // События, записанные ранее сегодня, НЕ удаляем и НЕ перезаписываем —
+                // иначе предыдущий отрезок пропадает из календаря (баг «пауза стирает старое событие»).
+                console.log('[toggleTodo] пишем новый отрезок отдельным событием (существующих за сегодня:', exist.length, ')');
+                await addEvent(event);
+
+                if (!hadEventToday) {
+                    // первая фиксация за день: задача не уложилась в план → штрафные правки
+                    // (на повторных паузах штраф не применяем повторно)
                     task.break_multiplier = parseFloat(task.break_multiplier) + 1;
                     task.repeat_index = toNumber(task.repeat_index) - 0.1;
                     task.task_sort = toNumber(task.task_sort) - 0.02;
@@ -354,7 +353,11 @@ export default {
                 let exist = list.filter(event => event.description?.includes(task_uuid));
                 task.completed = true;
                 if(exist.length){
-                    await deleteEvent(exist[0])
+                    // событий за сегодня может быть несколько (по одному на отрезок) — удаляем все,
+                    // иначе после удаления задачи в календаре останутся «осиротевшие» блоки
+                    for (const ev of exist) {
+                        await deleteEvent(ev);
+                    }
                     task.break_multiplier = parseFloat(task.break_multiplier) - 0.1;
                     task.repeat_index = toNumber(task.repeat_index) + 0.1;
                 } else {

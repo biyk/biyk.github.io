@@ -95,7 +95,10 @@ export default {
             // и не переставляются freezeMs, чтобы следующий клик не попал в чужую задачу.
             lastInteractionAt: 0,
             frozenRows: [],
-            freezeMs: 5000
+            freezeMs: 5000,
+            // mousemove приходит десятками в секунду — метку обновляем не чаще этого интервала,
+            // иначе каждый кадр пересобирал бы список
+            mouseMoveThrottleMs: 250
         };
     },
     computed: {
@@ -210,8 +213,9 @@ export default {
         taskDate,
         taskSort,
         toNumber,
-        // Любое действие пользователя (клик, клавиша, скролл, авторизация) ставит раскладку на паузу.
-        // Пока пауза активна, состав и порядок строк не меняются — можно менять только стили.
+        // Любое действие пользователя (клик, клавиша, скролл, движение мыши, авторизация)
+        // ставит раскладку на паузу. Пока пауза активна, состав и порядок строк не меняются —
+        // можно менять только стили.
         noteUserInteraction() {
             const now = Math.max(Date.now(), this.currentTime || 0);
             const active = !!this.lastInteractionAt && (now - this.lastInteractionAt) < this.freezeMs;
@@ -224,6 +228,14 @@ export default {
             }
             // повторное действие продлевает паузу, но НЕ пересобирает снимок
             this.lastInteractionAt = now;
+        },
+        // Движение мыши: пока курсор едет по списку, строки не должны прыгать под ним,
+        // поэтому пауза продлевается. Троттлинг — чтобы не дёргать реактивность на каждый пиксель.
+        noteMouseMove() {
+            const now = Math.max(Date.now(), this.currentTime || 0);
+            if (now - this.lastMouseMoveAt < this.mouseMoveThrottleMs) return;
+            this.lastMouseMoveAt = now;
+            this.noteUserInteraction();
         },
         clearRowFreeze() {
             this.lastInteractionAt = 0;
@@ -498,6 +510,9 @@ export default {
     created() {
         // единый обработчик активности (стабильная ссылка нужна для removeEventListener)
         this.onUserActivity = () => this.noteUserInteraction();
+        this.onMouseMove = () => this.noteMouseMove();
+        // не в data: служебная метка троттлинга, реактивность ей не нужна
+        this.lastMouseMoveAt = 0;
     },
     async mounted() {
         this.$store.dispatch("todos/initTodos");
@@ -508,12 +523,13 @@ export default {
         this.log = await calcExecutions(this.$store);
         this.selectedFilter = this.filter;
 
-        // Клик/тап, клавиатура, скролл (в т.ч. внутренних контейнеров — capture)
+        // Клик/тап, клавиатура, скролл, движение мыши (в т.ч. внутренних контейнеров — capture)
         window.addEventListener('pointerdown', this.onUserActivity, true);
         window.addEventListener('click', this.onUserActivity, true);
         window.addEventListener('keydown', this.onUserActivity, true);
         window.addEventListener('scroll', this.onUserActivity, true);
         window.addEventListener('wheel', this.onUserActivity, { capture: true, passive: true });
+        window.addEventListener('mousemove', this.onMouseMove, { capture: true, passive: true });
     },
     beforeUnmount() {
         if (this.timer) clearInterval(this.timer);
@@ -522,6 +538,7 @@ export default {
         window.removeEventListener('keydown', this.onUserActivity, true);
         window.removeEventListener('scroll', this.onUserActivity, true);
         window.removeEventListener('wheel', this.onUserActivity, true);
+        window.removeEventListener('mousemove', this.onMouseMove, true);
     }
 };
 </script>

@@ -105,6 +105,12 @@ const userClick = async () => {
     await nextTick();
 };
 
+// курсор поехал по списку (mousemove приходит десятками в секунду)
+const userMouseMove = async () => {
+    window.dispatchEvent(new Event('mousemove'));
+    await nextTick();
+};
+
 beforeEach(() => {
     vi.useFakeTimers();
     window.GoogleSheetDB = { expired: () => false, waitGoogle: vi.fn().mockResolvedValue(undefined) };
@@ -186,6 +192,78 @@ describe('заморозка раскладки после действий по
         window.dispatchEvent(new Event('scroll'));
         await nextTick();
 
+        todos[0].__order = 9;
+        await nextTick();
+        expect(rowUuids(wrapper)).toEqual(['a', 'b', 'c']);
+
+        vi.advanceTimersByTime(FREEZE_MS);
+        await nextTick();
+        expect(rowUuids(wrapper)).toEqual(['b', 'c', 'a']);
+    });
+
+    it('движение мыши тоже ставит раскладку на паузу', async () => {
+        const { wrapper, todos } = await mountList();
+
+        await userMouseMove();
+
+        todos[0].__order = 9;
+        await nextTick();
+        expect(rowUuids(wrapper)).toEqual(['a', 'b', 'c']);
+
+        vi.advanceTimersByTime(FREEZE_MS);
+        await nextTick();
+        expect(rowUuids(wrapper)).toEqual(['b', 'c', 'a']);
+    });
+
+    it('движение мыши продлевает паузу — пока курсор едет, строки не прыгают', async () => {
+        const { wrapper, todos } = await mountList();
+
+        await userClick();
+        todos[0].__order = 9;
+        await nextTick();
+        expect(rowUuids(wrapper)).toEqual(['a', 'b', 'c']);
+
+        // на 3-й секунде паузы пользователь повёл мышь к следующей строке
+        vi.advanceTimersByTime(3000);
+        await userMouseMove();
+
+        // 5 секунд от последнего движения ещё не прошло
+        vi.advanceTimersByTime(FREEZE_MS - 1);
+        await nextTick();
+        expect(rowUuids(wrapper)).toEqual(['a', 'b', 'c']);
+
+        // курсор остановился и пауза истекла — применяется новый порядок
+        vi.advanceTimersByTime(1);
+        await nextTick();
+        expect(rowUuids(wrapper)).toEqual(['b', 'c', 'a']);
+    });
+
+    it('движение мыши не пересобирает снимок — состав строк держится до конца паузы', async () => {
+        const { wrapper, todos } = await mountList();
+
+        await userMouseMove();
+        todos.splice(1, 1); // b исчезла из стора
+        await nextTick();
+        expect(rowUuids(wrapper)).toEqual(['a', 'b', 'c']);
+
+        // мышь продолжает двигаться — снимок не должен пересобраться
+        vi.advanceTimersByTime(300);
+        await userMouseMove();
+        vi.advanceTimersByTime(300);
+        await userMouseMove();
+        expect(rowUuids(wrapper)).toEqual(['a', 'b', 'c']);
+        expect(rowCount(wrapper)).toBe(3);
+    });
+
+    it('частое движение мыши не продлевает паузу бесконечно — она кончается через 5 с после остановки', async () => {
+        const { wrapper, todos } = await mountList();
+
+        // мышь «дрожит» в пределах троттлинга (меньше 250 мс между событиями)
+        await userMouseMove();
+        for (let i = 0; i < 5; i++) {
+            vi.advanceTimersByTime(100);
+            await userMouseMove();
+        }
         todos[0].__order = 9;
         await nextTick();
         expect(rowUuids(wrapper)).toEqual(['a', 'b', 'c']);

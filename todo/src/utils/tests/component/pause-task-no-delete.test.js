@@ -98,6 +98,54 @@ afterEach(() => {
 });
 
 describe('пауза не удаляет и не перезаписывает старые события календаря', () => {
+    it('плановое событие (без colorId) превращается в галочку, второго блока не появляется', async () => {
+        const todo = makeTodo({ start_date: Date.now() - 5 * 60000, task_finish_date: 0 });
+        const { wrapper } = await mountList([todo]);
+
+        // В календаре только план задачи — ещё не отмеченное событие (цвета 7 нет)
+        mocks.listEvents.mockResolvedValue([
+            { id: 'plan1', summary: 'План задачи', description: todo.task_uuid },
+        ]);
+
+        await wrapper.vm.pauseTask(todo);
+        await wrapper.vm.$nextTick();
+
+        // план переиспользуется: тот же id, заголовок плана сохранён, цвет — галочка
+        expect(mocks.updateEvent).toHaveBeenCalledTimes(1);
+        const updated = mocks.updateEvent.mock.calls[0][0];
+        expect(updated.id).toBe('plan1');
+        expect(updated.summary).toBe('План задачи');
+        expect(updated.colorId).toBe('7');
+        expect(updated.description).toBe(todo.task_uuid);
+
+        // второго события рядом с планом не создаётся и ничего не удаляется
+        expect(mocks.addEvent).not.toHaveBeenCalled();
+        expect(mocks.deleteEvent).not.toHaveBeenCalled();
+    });
+
+    it('план превращается в галочку, а следующий отрезок пишется отдельным событием', async () => {
+        const todo = makeTodo({ start_date: Date.now() - 5 * 60000, task_finish_date: 0 });
+        const { wrapper } = await mountList([todo]);
+
+        mocks.listEvents.mockResolvedValue([
+            { id: 'plan1', summary: 'План задачи', description: todo.task_uuid },
+        ]);
+        await wrapper.vm.pauseTask(todo);
+        vi.advanceTimersByTime(600);
+        await flushMicrotasks();
+
+        // первый отрезок уже стал галочкой (colorId=7) → второй пишем отдельно
+        mocks.listEvents.mockResolvedValue([
+            { id: 'plan1', summary: 'План задачи', description: todo.task_uuid, colorId: '7' },
+        ]);
+        await wrapper.vm.pauseTask({ ...todo, start_date: Date.now() - 3 * 60000 });
+        await wrapper.vm.$nextTick();
+
+        expect(mocks.updateEvent).toHaveBeenCalledTimes(1);
+        expect(mocks.addEvent).toHaveBeenCalledTimes(1);
+        expect(mocks.deleteEvent).not.toHaveBeenCalled();
+    });
+
     it('пауза при уже существующем событии добавляет новое, а старое оставляет как есть', async () => {
         const todo = makeTodo({ start_date: Date.now() - 5 * 60000, task_finish_date: 0 });
         const { wrapper } = await mountList([todo]);

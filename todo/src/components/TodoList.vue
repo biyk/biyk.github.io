@@ -18,14 +18,14 @@
         </span></li>
         <li
             v-for="todo in getSortedTodos"
-            :key="todo.id"
-            :class="['task', todo.task_color, { completed: todo.completed || isCompleting(todo.task_uuid) }]"
+            :key="todo.task_uuid"
+            :class="['task', todo.task_color, { completed: todo.completed || isCompleting(todo.task_uuid), 'task-stale': todo.__stale }]"
         >
             <span
                 class="task-description"
                 :title="'task_date: ' + taskDate(todo.task_date) + ', last_execution: ' + taskDate(todo.last_execution)
                  + ', repeat: ' + repeat(todo)"
-                @click="!todo.completed && togglePopover(todo.task_uuid)"
+                @click="!todo.completed && !todo.__stale && togglePopover(todo.task_uuid)"
             >
                 ({{ todo.task_time}}) {{ todo.task_title }}
                 <span class="task-repeat_index">({{ toNumber(todo.repeat_index).toFixed(2) }})</span>
@@ -44,7 +44,7 @@
             </div>
 
 
-            <div v-if="!todo.completed && !isBusy(todo.task_uuid) && visiblePopover !== todo.task_uuid" class="buttons">
+            <div v-if="!todo.completed && !todo.__stale && !isBusy(todo.task_uuid) && visiblePopover !== todo.task_uuid" class="buttons">
                 <template v-if="ctrlMode">
                     <button
                         v-if="parseInt(todo.start_date) != 0"
@@ -90,7 +90,12 @@ export default {
             log:{},
             selectedFilter: 'calendar',
             busyUuids: new Set(),
-            completingUuids: new Set()
+            completingUuids: new Set(),
+            // Заморозка раскладки: после действия пользователя строки не удаляются
+            // и не переставляются freezeMs, чтобы следующий клик не попал в чужую задачу.
+            lastInteractionAt: 0,
+            frozenRows: [],
+            freezeMs: 5000
         };
     },
     computed: {
@@ -104,6 +109,15 @@ export default {
             return  this.$store.getters["settings/allCalc"];
         },
         getSortedTodos(){
+            return this.applyRowFreeze(this.computeSortedTodos);
+        },
+        // Активна ли «заморозка» раскладки. Зависит от currentTime (тик раз в секунду),
+        // иначе computed не пересчитается сам по себе и пауза не закончится.
+        rowFreezeActive() {
+            const now = Math.max(Date.now(), this.currentTime || 0);
+            return !!this.lastInteractionAt && (now - this.lastInteractionAt) < this.freezeMs;
+        },
+        computeSortedTodos(){
             switch (this.selectedFilter) {
                 case 'calendar':
                     // Получаем список отфильтрованных задач
@@ -184,12 +198,50 @@ export default {
             default: false
         }
     },
+    watch: {
+        // смена вкладки — это явная смена выборки: ждать паузу не нужно
+        selectedFilter() {
+            this.clearRowFreeze();
+        }
+    },
     methods: {
         setTaskCompleted,
         setTaskToCalendar,
         taskDate,
         taskSort,
         toNumber,
+        // Любое действие пользователя (клик, клавиша, скролл, авторизация) ставит раскладку на паузу.
+        // Пока пауза активна, состав и порядок строк не меняются — можно менять только стили.
+        noteUserInteraction() {
+            const now = Math.max(Date.now(), this.currentTime || 0);
+            const active = !!this.lastInteractionAt && (now - this.lastInteractionAt) < this.freezeMs;
+            if (!active) {
+                // снимок той раскладки, которую пользователь видит прямо сейчас
+                this.frozenRows = this.computeSortedTodos.map(todo => ({
+                    task_uuid: todo.task_uuid,
+                    todo: { ...todo }
+                }));
+            }
+            // повторное действие продлевает паузу, но НЕ пересобирает снимок
+            this.lastInteractionAt = now;
+        },
+        clearRowFreeze() {
+            this.lastInteractionAt = 0;
+            this.frozenRows = [];
+        },
+        applyRowFreeze(fresh) {
+            if (!this.rowFreezeActive) return fresh;
+
+            const freshMap = new Map((fresh || []).map(todo => [todo.task_uuid, todo]));
+            // порядок и состав берём из снимка; данные внутри строки — живые (стили обновляются)
+            return this.frozenRows.map(entry => {
+                const live = freshMap.get(entry.task_uuid);
+                if (live) return live;
+                // задача пропала из стора — строку держим до конца паузы,
+                // но помечаем, чтобы по ней нельзя было нажать
+                return { ...entry.todo, __stale: true };
+            });
+        },
         getFilteredTodos() {
             const task_done_color = '7';
             const now = new Date();
@@ -426,8 +478,15 @@ export default {
             }, 600)
         },
         async doAuth() {
+            // токен может обновляться минутами — после авторизации список перечитается,
+            // поэтому сразу ставим раскладку на паузу
+            this.noteUserInteraction();
             await ensureAuth();
         }
+    },
+    created() {
+        // единый обработчик активности (стабильная ссылка нужна для removeEventListener)
+        this.onUserActivity = () => this.noteUserInteraction();
     },
     async mounted() {
         this.$store.dispatch("todos/initTodos");
@@ -437,11 +496,32 @@ export default {
         }, 1000);
         this.log = await calcExecutions(this.$store);
         this.selectedFilter = this.filter;
+
+        // Клик/тап, клавиатура, скролл (в т.ч. внутренних контейнеров — capture)
+        window.addEventListener('pointerdown', this.onUserActivity, true);
+        window.addEventListener('click', this.onUserActivity, true);
+        window.addEventListener('keydown', this.onUserActivity, true);
+        window.addEventListener('scroll', this.onUserActivity, true);
+        window.addEventListener('wheel', this.onUserActivity, { capture: true, passive: true });
+    },
+    beforeUnmount() {
+        if (this.timer) clearInterval(this.timer);
+        window.removeEventListener('pointerdown', this.onUserActivity, true);
+        window.removeEventListener('click', this.onUserActivity, true);
+        window.removeEventListener('keydown', this.onUserActivity, true);
+        window.removeEventListener('scroll', this.onUserActivity, true);
+        window.removeEventListener('wheel', this.onUserActivity, true);
     }
 };
 </script>
 
 <style scoped>
+/* строка, чья задача уже ушла из стора, но держится до конца паузы: видна, но некликабельна */
+.task.task-stale {
+    opacity: 0.45;
+    pointer-events: none;
+}
+
 .neumorphic-radio-group {
     display: flex;
     gap: 10px;

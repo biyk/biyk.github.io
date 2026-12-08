@@ -75,7 +75,7 @@
 <script>
 import '../assets/styles/components/TodoList.css';
 import {calcExecutions, makeTaskDone, setTaskCompleted, setTaskToCalendar, sumExecutedMinutesToday, taskDate, taskSort} from "@/utils/tasks.js";
-import {addEvent, deleteEvent, listEvents, updateEvent} from "@/utils/calendar.js";
+import {addEvent, deleteEvent, listEvents, patchEvent} from "@/utils/calendar.js";
 import {toNumber} from "@/utils/numbers.js";
 import throttle from 'lodash/throttle';
 import { ensureAuth } from "@/utils/googleAuth.js";
@@ -371,12 +371,25 @@ export default {
                 // А вот плановое событие задачи (любой другой цвет / без цвета) — это ещё
                 // не факт, а место в расписании: первое закрытие ПРЕВРАЩАЕТ его в галочку,
                 // иначе рядом с планом появляется второй блок (дубль).
+                //
+                // Правка — только частичная (events.patch). Полная замена ресурса (events.update)
+                // стирает всё, чего нет в теле: recurrence, attendees, reminders. План «глобальной»
+                // (ежедневной) задачи — экземпляр повторяющейся серии, и потерянный recurrence
+                // убивал серию: задачи исчезали из календаря на все следующие дни.
                 const plan = exist.find(e => e.colorId !== task_done_color);
                 if (plan) {
-                    console.log('[toggleTodo] плановое событие → updateEvent:', { id: plan.id, colorId: plan.colorId, summary: plan.summary });
+                    console.log('[toggleTodo] плановое событие → patchEvent:', { id: plan.id, colorId: plan.colorId, recurringEventId: plan.recurringEventId, summary: plan.summary });
                     event.summary = plan.summary;   // исходный заголовок плана сохраняем
                     event.id = plan.id;
-                    await updateEvent(event);
+                    try {
+                        await patchEvent(event);
+                    } catch (err) {
+                        // правку не приняли (например, план — событие чужого типа):
+                        // план не трогаем, отрезок пишем отдельным событием
+                        console.error('[toggleTodo] patchEvent не удался, пишем отдельное событие:', err);
+                        delete event.id;
+                        await addEvent(event);
+                    }
                 } else {
                     console.log('[toggleTodo] пишем новый отрезок отдельным событием (отрезков за сегодня:', exist.length, ')');
                     await addEvent(event);

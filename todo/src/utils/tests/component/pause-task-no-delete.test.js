@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     listEvents: vi.fn(),
     addEvent: vi.fn(),
     updateEvent: vi.fn(),
+    patchEvent: vi.fn(),
     deleteEvent: vi.fn(),
 }));
 
@@ -26,6 +27,7 @@ vi.mock('@/utils/calendar.js', () => ({
     listEvents: mocks.listEvents,
     addEvent: mocks.addEvent,
     updateEvent: mocks.updateEvent,
+    patchEvent: mocks.patchEvent,
     deleteEvent: mocks.deleteEvent,
 }));
 
@@ -110,9 +112,11 @@ describe('пауза не удаляет и не перезаписывает с
         await wrapper.vm.pauseTask(todo);
         await wrapper.vm.$nextTick();
 
-        // план переиспользуется: тот же id, заголовок плана сохранён, цвет — галочка
-        expect(mocks.updateEvent).toHaveBeenCalledTimes(1);
-        const updated = mocks.updateEvent.mock.calls[0][0];
+        // план переиспользуется: тот же id, заголовок плана сохранён, цвет — галочка.
+        // Правка идёт через patchEvent (частично), а не updateEvent (полная замена ресурса)
+        expect(mocks.patchEvent).toHaveBeenCalledTimes(1);
+        expect(mocks.updateEvent).not.toHaveBeenCalled();
+        const updated = mocks.patchEvent.mock.calls[0][0];
         expect(updated.id).toBe('plan1');
         expect(updated.summary).toBe('План задачи');
         expect(updated.colorId).toBe('7');
@@ -141,7 +145,8 @@ describe('пауза не удаляет и не перезаписывает с
         await wrapper.vm.pauseTask({ ...todo, start_date: Date.now() - 3 * 60000 });
         await wrapper.vm.$nextTick();
 
-        expect(mocks.updateEvent).toHaveBeenCalledTimes(1);
+        expect(mocks.patchEvent).toHaveBeenCalledTimes(1);
+        expect(mocks.updateEvent).not.toHaveBeenCalled();
         expect(mocks.addEvent).toHaveBeenCalledTimes(1);
         expect(mocks.deleteEvent).not.toHaveBeenCalled();
     });
@@ -161,6 +166,7 @@ describe('пауза не удаляет и не перезаписывает с
         // Старое событие не удаляется и не перезаписывается
         expect(mocks.deleteEvent).not.toHaveBeenCalled();
         expect(mocks.updateEvent).not.toHaveBeenCalled();
+        expect(mocks.patchEvent).not.toHaveBeenCalled();
 
         // Новый отрезок пишется отдельным событием
         expect(mocks.addEvent).toHaveBeenCalledTimes(1);
@@ -186,6 +192,7 @@ describe('пауза не удаляет и не перезаписывает с
         expect(mocks.addEvent).toHaveBeenCalledTimes(2);
         expect(mocks.deleteEvent).not.toHaveBeenCalled();
         expect(mocks.updateEvent).not.toHaveBeenCalled();
+        expect(mocks.patchEvent).not.toHaveBeenCalled();
     });
 
     it('первая фиксация за день штрафует задачу (break_multiplier/repeat_index/task_sort)', async () => {
@@ -223,5 +230,57 @@ describe('пауза не удаляет и не перезаписывает с
         expect(Number(passed.break_multiplier)).toBe(0);
         expect(Number(passed.repeat_index)).toBeCloseTo(1, 5);
         expect(Number(passed.task_sort)).toBeCloseTo(0, 5);
+    });
+
+    it('план — экземпляр повторяющейся серии: правится через patch, правило повторения не стирается', async () => {
+        const todo = makeTodo({ start_date: Date.now() - 5 * 60000, task_finish_date: 0 });
+        const { wrapper } = await mountList([todo]);
+
+        // «Глобальная» задача = ежедневное повторяющееся событие в календаре.
+        // listEvents с singleEvents=true отдаёт экземпляр серии.
+        mocks.listEvents.mockResolvedValue([
+            {
+                id: 'plan1_20261208T060000Z',
+                summary: 'Зарядка',
+                description: todo.task_uuid,
+                recurringEventId: 'plan1',
+                recurrence: ['RRULE:FREQ=DAILY'],
+                start: { dateTime: '2026-12-08T06:00:00.000Z' },
+                end: { dateTime: '2026-12-08T06:30:00.000Z' },
+            },
+        ]);
+
+        await wrapper.vm.pauseTask(todo);
+        await wrapper.vm.$nextTick();
+
+        expect(mocks.patchEvent).toHaveBeenCalledTimes(1);
+        const sent = mocks.patchEvent.mock.calls[0][0];
+        expect(sent.id).toBe('plan1_20261208T060000Z');
+        // recurrence/attendees в теле нет — значит серия и участники не пострадают
+        expect(sent.recurrence).toBeUndefined();
+        expect(sent.attendees).toBeUndefined();
+        // полная замена ресурса (update) запрещена: именно она сносила серию
+        expect(mocks.updateEvent).not.toHaveBeenCalled();
+        expect(mocks.deleteEvent).not.toHaveBeenCalled();
+    });
+
+    it('если patch не удался — пишем отрезок отдельным событием, план и серию не трогаем', async () => {
+        const todo = makeTodo({ start_date: Date.now() - 5 * 60000, task_finish_date: 0 });
+        const { wrapper } = await mountList([todo]);
+
+        mocks.listEvents.mockResolvedValue([
+            { id: 'plan1', summary: 'План задачи', description: todo.task_uuid },
+        ]);
+        mocks.patchEvent.mockRejectedValueOnce(new Error('Bad Request'));
+
+        await wrapper.vm.pauseTask(todo);
+        await wrapper.vm.$nextTick();
+
+        expect(mocks.patchEvent).toHaveBeenCalledTimes(1);
+        expect(mocks.addEvent).toHaveBeenCalledTimes(1);
+        // в новое событие чужой id не попадает, иначе Google снова правил бы план
+        expect(mocks.addEvent.mock.calls[0][0].id).toBeUndefined();
+        expect(mocks.deleteEvent).not.toHaveBeenCalled();
+        expect(mocks.updateEvent).not.toHaveBeenCalled();
     });
 });

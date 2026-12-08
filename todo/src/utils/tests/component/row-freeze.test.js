@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
     listEvents: vi.fn(),
     addEvent: vi.fn(),
     updateEvent: vi.fn(),
+    patchEvent: vi.fn(),
     deleteEvent: vi.fn(),
 }));
 
@@ -32,6 +33,7 @@ vi.mock('@/utils/calendar.js', () => ({
     listEvents: mocks.listEvents,
     addEvent: mocks.addEvent,
     updateEvent: mocks.updateEvent,
+    patchEvent: mocks.patchEvent,
     deleteEvent: mocks.deleteEvent,
 }));
 

@@ -1,6 +1,6 @@
 import {GoogleSheetDB} from "../../../dnd/static/js/db/google.js";
 
-// Тест-режим: addEvent/updateEvent/deleteEvent — no-op с записью в память,
+// Тест-режим: addEvent/patchEvent/deleteEvent — no-op с записью в память,
 // listEvents возвращает управляемый список. Нужен для веб-тестов сценариев (05.x),
 // чтобы не создавать реальные события в календаре пользователя.
 let _testMode = false;
@@ -86,20 +86,29 @@ export function makeEvent(task, slot,endDate) {
     }
 }
 
-export async function updateEvent(event) {
+// events.update (полная замена ресурса) намеренно НЕ используется: он стирает поля,
+// которых нет в теле (recurrence, attendees, reminders), и повторяющиеся серии
+// «глобальных» задач исчезали из календаря. Для правки есть patchEvent ниже.
+
+// Частичная правка события (PATCH). В отличие от update (полная замена ресурса)
+// не присланные поля остаются как были — recurrence, attendees, reminders.
+// Это критично: плановое событие «глобальной» (ежедневной) задачи — экземпляр
+// повторяющейся серии; update без recurrence сносил правило повторения и вся
+// серия исчезала из календаря на все следующие дни.
+export async function patchEvent(event) {
+    const { id, ...resource } = event;
     if (_testMode) {
-        const idx = _testEvents.findIndex(e => e.id === event.id);
-        if (idx !== -1) _testEvents[idx] = {...event};
-        console.log('Событие обновлено (тест):', event.summary, { eventId: event.id, colorId: event.colorId, start: event.start?.dateTime, end: event.end?.dateTime });
+        const idx = _testEvents.findIndex(e => e.id === id);
+        if (idx !== -1) _testEvents[idx] = { ..._testEvents[idx], ...resource, id };
+        console.log('Событие изменено (тест):', resource.summary, { eventId: id, colorId: resource.colorId, start: resource.start?.dateTime, end: resource.end?.dateTime });
         return;
     }
-    await gapi.client.calendar.events.update({
+    await gapi.client.calendar.events.patch({
         calendarId: 'primary',
-        eventId: event.id,
-        resource:event
+        eventId: id,
+        resource
     });
-    console.log('Событие обновлено:', event.summary, { eventId: event.id, colorId: event.colorId, start: event.start?.dateTime, end: event.end?.dateTime });
-
+    console.log('Событие изменено (patch):', resource.summary, { eventId: id, colorId: resource.colorId, start: resource.start?.dateTime, end: resource.end?.dateTime });
 }
 
 export async function deleteEvent(event) {

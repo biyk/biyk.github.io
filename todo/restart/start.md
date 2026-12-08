@@ -352,7 +352,7 @@ def start_task_atomic(sh, row_idx):
 
 Не реализовывать, если задача строго «start»:
 
-- Google Calendar (`addEvent/updateEvent/deleteEvent/listEvents`) — не трогаем.
+- Google Calendar (`addEvent/patchEvent/deleteEvent/listEvents`) — не трогаем.
 - `task_executions` (журнал выполнений) — не пишем.
 - `hero_money` и весь `real_life_hero` — не трогаем.
 - Изменение `repeat_index`, `task_date`, `last_execution`, `number_of_executions`, `money_reward` — **не** делаем. Всё это меняется только на «✅ завершить» / «⏹ стоп».

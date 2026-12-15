@@ -500,7 +500,7 @@ export default {
             console.log('[pauseTask] ВХОД (стоп запущенной):', { task_uuid: todo.task_uuid, task_title: todo.task_title, start_date: todo.start_date });
             const started = await this.toggleTodo(todo, 'pause');
             if (!started) return;
-            setTimeout(()=>{
+            setTimeout(async () => {
                 const todos = this.$store.getters['todos/getTodos'];
                 const fresh = todos.find(t => t.task_uuid === todo.task_uuid);
                 const next = fresh ? { ...fresh } : { ...todo };
@@ -509,8 +509,8 @@ export default {
                 this.$store.dispatch("todos/updateTodo", next);
                 console.log('[pauseTask] setTimeout(600): task_finish_date=1, start_date=0 → updateTodo:', todo.task_uuid);
 
-            // Add a call to setTaskToCalendar when the task is paused
-                // setTaskToCalendar(next, this.$store);
+                // Add a call to setTaskToCalendar when the task is paused
+                await setTaskToCalendar(next, this.$store);
             }, 600)
         },
         async doAuth() {

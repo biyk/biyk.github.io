@@ -4,6 +4,37 @@ import {generateUUIDv4} from "@/utils/uuid.js";
 import {formatDateTime} from "@/utils/format.js";
 import {toNumber} from "@/utils/numbers.js";
 
+// Возвращает Table-обёртку над листом из spreadsheetId-настройки, или null без таблицы.
+async function getTableBySetting(store, list) {
+    const api = window.GoogleSheetDB || new GoogleSheetDB();
+    await api.waitGoogle();
+    const settings = store.getters["settings/allSettings"];
+    const spreadsheetSetting = settings.find(s => s.code === "spreadsheetId");
+    if (!spreadsheetSetting) return null;
+    return new Table({ spreadsheetId: spreadsheetSetting.value, list });
+}
+
+// СВЕЖАЯ строка задачи из real_life_tasks (без кэша). task_uuid — уникальный ключ.
+// Используется как защита от записи по устаревшей копии (concurrent write от другого клиента).
+export async function getFreshTaskRow(store, task_uuid) {
+    const table = await getTableBySetting(store, "real_life_tasks");
+    if (!table) return null;
+    const rows = await table.getAll({ caching: 0, formated: true, format: 'orm' });
+    if (!Array.isArray(rows)) return null;
+    return rows.find(r => r && r.task_uuid === task_uuid) || null;
+}
+
+// СВЕЖЕЕ hero_money из real_life_hero (без кэша): награда прибавляется к актуальной
+// сумме из БД, а не к устаревшей копии из локального store.
+export async function getFreshHeroMoney(store) {
+    const table = await getTableBySetting(store, "real_life_hero");
+    if (!table) return null;
+    const rows = await table.getAll({ caching: 0, formated: true, format: 'orm' });
+    if (!Array.isArray(rows)) return null;
+    const row = rows.find(r => r && r.code === 'hero_money');
+    return row ? row.value : null;
+}
+
 export async function logExecuteTask(updatedTask, store) {
     const api = window.GoogleSheetDB || new GoogleSheetDB();
     await api.waitGoogle();
@@ -281,11 +312,43 @@ export async function makeTaskDone(task, store, options = {}) {
         minutesSpent,
         break_multiplier,
         number_of_executions,
-        last_execution
+        last_execution,
+        date_mode
     } = task;
     minutesSpent = minutesSpent || task_time;
     let {deleted, skipReward} = options;
-    repeat_index = toNumber(repeat_index);
+
+    // Конфликт-контроль (optimistic): перед записью читаем СВЕЖИЙ ряд задачи из БД.
+    // Если за время сессии другой клиент обновил строку (счётчик выполнений / последняя
+    // дата расходятся с локальной копией), пересобираем изменение поверх свежих данных,
+    // а не затираем чужие правки. Сессионные minutesSpent / task_time остаются своими.
+    let freshRow = null;
+    try {
+        freshRow = await getFreshTaskRow(store, task.task_uuid);
+    } catch (e) {
+        console.warn('[makeTaskDone] fresh-чтение строки не удалось, работаем с локальной копией', e);
+    }
+    const conflict = !!freshRow && (
+        String(freshRow.number_of_executions) !== String(task.number_of_executions) ||
+        String(freshRow.last_execution) !== String(task.last_execution)
+    );
+    if (conflict) {
+        console.log('[makeTaskDone] внешний конфликт — строка задачи обновилась параллельно, пересобираем на свежих данных', {
+            task_uuid: task.task_uuid,
+            fresh: { number_of_executions: freshRow.number_of_executions, last_execution: freshRow.last_execution, task_sort: freshRow.task_sort },
+            stale: { number_of_executions: task.number_of_executions, last_execution: task.last_execution, task_sort: task.task_sort }
+        });
+    }
+    const base = freshRow ? {...freshRow} : {...task};
+    // хранимые поля берём из актуального ряда (свежего при конфликте, локального иначе)
+    repeat_days_of_week = base.repeat_days_of_week;
+    repeat_index = toNumber(base.repeat_index);
+    repeat_mode = base.repeat_mode;
+    task_date = base.task_date;
+    break_multiplier = base.break_multiplier;
+    number_of_executions = parseInt(base.number_of_executions) || 0;
+    last_execution = base.last_execution;
+    date_mode = base.date_mode;
 
     const _caller = new Error().stack?.split('\n').slice(2, 4).map(s => s.trim()).join(' → ');
     console.log('[makeTaskDone] ВХОД:', {
@@ -381,7 +444,9 @@ export async function makeTaskDone(task, store, options = {}) {
     }
 
     const updatedTask = {
-        ...task,
+        ...base,
+        completed: task.completed,
+        minutesSpent,
         task_date: task_date,
         task_time: task_time,
         repeat_index: repeat_index,
@@ -409,10 +474,18 @@ console.log('[makeTaskDone] Награда начисляется');
 
     let hero = {...store.getters["hero/getHero"]}; // создаем копию объекта
 
-    hero.hero_money = (parseFloat(hero.hero_money) || 0) + parseFloat(money_reward);
+    // Прибавляем награду к СВЕЖЕЙ сумме из БД, а не к локальной копии,
+    // чтобы не затереть монеты, которые другой клиент начислил за время сессии.
+    let freshMoney = null;
+    try {
+        freshMoney = await getFreshHeroMoney(store);
+    } catch (e) {
+        console.warn('[makeTaskDone] fresh-чтение hero_money не удалось, работаем с локальным', e);
+    }
+    hero.hero_money = (parseFloat(freshMoney ?? hero.hero_money) || 0) + parseFloat(money_reward);
 
     store.dispatch("hero/updateHero", hero);
-    console.log('[makeTaskDone] награда начислена в store:', money_reward, '→ hero_money:', hero.hero_money);
+    console.log('[makeTaskDone] награда начислена в store:', money_reward, '→ hero_money:', hero.hero_money, '| база (fresh ?? local):', freshMoney ?? hero.hero_money);
 
     await logExecuteTask(updatedTask, store);
     console.log('[makeTaskDone] запись в task_executions добавлена:', task.task_uuid);

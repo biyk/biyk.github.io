@@ -316,7 +316,7 @@ export async function makeTaskDone(task, store, options = {}) {
         date_mode
     } = task;
     minutesSpent = minutesSpent || task_time;
-    let {deleted, skipReward} = options;
+    let {deleted, skipReward, paused} = options;
 
     // Конфликт-контроль (optimistic): перед записью читаем СВЕЖИЙ ряд задачи из БД.
     // Если за время сессии другой клиент обновил строку (счётчик выполнений / последняя
@@ -354,7 +354,7 @@ export async function makeTaskDone(task, store, options = {}) {
     console.log('[makeTaskDone] ВХОД:', {
         task_uuid: task.task_uuid,
         task_title: task.task_title,
-        режим: options.deleted ? 'delete (без награды)' : options.skipReward ? 'done из паузы (без повторной награды)' : (task.repeat_mode === '5' ? 'repeat_mode=5 (без награды)' : 'выполнение (награда)'),
+        режим: options.deleted ? 'delete (без награды)' : options.paused ? 'пауза (маркер task_finish_date=1)' : options.skipReward ? 'done из паузы (без повторной награды)' : (task.repeat_mode === '5' ? 'repeat_mode=5 (без награды)' : 'выполнение (награда)'),
         start_date_вход: task.start_date,
         task_finish_date_вход: task.task_finish_date,
         number_of_executions_было: number_of_executions,
@@ -452,7 +452,7 @@ export async function makeTaskDone(task, store, options = {}) {
         repeat_index: repeat_index,
         money_reward: money_reward,
         break_multiplier: break_multiplier,
-        task_finish_date: 0,
+        task_finish_date: paused ? 1 : 0,
         start_date:0,
         number_of_executions: number_of_executions,
         last_execution:last_execution

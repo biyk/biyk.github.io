@@ -404,8 +404,8 @@ export default {
                 }
                 setTimeout(async () => {
                     try {
-                        console.log('[toggleTodo] setTimeout(300) → makeTaskDone:', { task_uuid, minutesSpent: task.minutesSpent, start_date: task.start_date, task_time: task.task_time, skipReward });
-                        await makeTaskDone(task, this.$store, { skipReward });
+                        console.log('[toggleTodo] setTimeout(300) → makeTaskDone:', { task_uuid, minutesSpent: task.minutesSpent, start_date: task.start_date, task_time: task.task_time, skipReward, paused: reason === 'pause' });
+                        await makeTaskDone(task, this.$store, { skipReward, paused: reason === 'pause' });
                         this.log = await calcExecutions(this.$store);
                     } catch (err) {
                         console.error('Ошибка выполнения задачи:', err);

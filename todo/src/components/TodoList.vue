@@ -17,56 +17,63 @@
             <span title="Проверка дисциплины">{{calc.prevAvg?.toFixed(2)}}</span>)
         </span></li>
         <li
-            v-for="todo in getSortedTodos"
-            :key="todo.task_uuid"
-            :class="['task', todo.task_color, { completed: todo.completed || isCompleting(todo.task_uuid), 'task-stale': todo.__stale }]"
+            v-for="item in displayItems"
+            :key="item.key"
+            :class="item.kind === 'separator' ? 'task-separator' : ['task', item.todo.task_color, { completed: item.todo.completed || isCompleting(item.todo.task_uuid), 'task-stale': item.todo.__stale }]"
         >
-            <span
-                class="task-description"
-                :title="'task_date: ' + taskDate(todo.task_date) + ', last_execution: ' + taskDate(todo.last_execution)
-                 + ', repeat: ' + repeat(todo)"
-                @click="!todo.completed && !todo.__stale && togglePopover(todo.task_uuid)"
-            >
-                ({{ todo.task_time}}) {{ todo.task_title }}
-                <span class="task-repeat_index">({{ toNumber(todo.repeat_index).toFixed(2) }})</span>
+            <template v-if="item.kind === 'separator'">
+                <!-- Разделительная линия во вкладке «Все»: сверху — задачи с коэффициентом > 1, снизу — <= 1.
+                     Порядок списка не меняется, линия встаёт на естественной границе. -->
+                <hr class="coefficient-line">
+            </template>
+            <template v-else>
+                <span
+                    class="task-description"
+                    :title="'task_date: ' + taskDate(item.todo.task_date) + ', last_execution: ' + taskDate(item.todo.last_execution)
+                     + ', repeat: ' + repeat(item.todo)"
+                    @click="!item.todo.completed && !item.todo.__stale && togglePopover(item.todo.task_uuid)"
+                >
+                    ({{ item.todo.task_time}}) {{ item.todo.task_title }}
+                    <span class="task-repeat_index">({{ toNumber(item.todo.repeat_index).toFixed(2) }})[{{ coefficient(item.todo).toFixed(1) }}]</span>
 
-                <span v-if="parseInt(todo.start_date)"> {{ ((currentTime - todo.start_date) / (60*1000)).toFixed(2)}}</span>
-                <span v-else-if="parseInt(todo.task_finish_date)"> {{ ((todo.task_finish_date) / (60*1000)).toFixed(2)}}</span>
-            </span>
+                    <span v-if="parseInt(item.todo.start_date)"> {{ ((currentTime - item.todo.start_date) / (60*1000)).toFixed(2)}}</span>
+                    <span v-else-if="parseInt(item.todo.task_finish_date)"> {{ ((item.todo.task_finish_date) / (60*1000)).toFixed(2)}}</span>
+                </span>
 
-            <div v-if="visiblePopover === todo.task_uuid" class="editable-description">
-                <textarea
-                    v-model="todo.task_description"
-                    rows="3"
-                    style="width: 100%; margin-top: 8px;"
-                ></textarea>
-                <button @click="closeEditor(todo)" style="margin-top: 4px;">✅ Сохранить</button>
-            </div>
+                <div v-if="visiblePopover === item.todo.task_uuid" class="editable-description">
+                    <textarea
+                        v-model="item.todo.task_description"
+                        rows="3"
+                        style="width: 100%; margin-top: 8px;"
+                    ></textarea>
+                    <button @click="closeEditor(item.todo)" style="margin-top: 4px;">✅ Сохранить</button>
+                </div>
 
 
-            <div v-if="!todo.completed && !todo.__stale && !isBusy(todo.task_uuid) && visiblePopover !== todo.task_uuid" class="buttons">
-                <template v-if="ctrlMode">
-                    <button
-                        v-if="parseInt(todo.start_date) != 0"
-                        class="reset-btn"
-                        @click.stop="restartTask(todo)"
-                    >Ресет</button>
-                </template>
-                <template v-else>
-                    <!-- Кнопки Старт / Стоп -->
-                    <span style="margin-right: 8px;">
-                        <button class="start" v-if="todo.start_date == 0" @click="startTask(todo)">▶️</button>
-                        <span v-else>
-                          <button  class="pause" @click.stop="pauseTask(todo)">⏸</button>
+                <div v-if="!item.todo.completed && !item.todo.__stale && !isBusy(item.todo.task_uuid) && visiblePopover !== item.todo.task_uuid" class="buttons">
+                    <template v-if="ctrlMode">
+                        <button
+                            v-if="parseInt(item.todo.start_date) != 0"
+                            class="reset-btn"
+                            @click.stop="restartTask(item.todo)"
+                        >Ресет</button>
+                    </template>
+                    <template v-else>
+                        <!-- Кнопки Старт / Стоп -->
+                        <span style="margin-right: 8px;">
+                            <button class="start" v-if="item.todo.start_date == 0" @click="startTask(item.todo)">▶️</button>
+                            <span v-else>
+                              <button  class="pause" @click.stop="pauseTask(item.todo)">⏸</button>
+                            </span>
                         </span>
-                    </span>
-                    <span  v-if="todo.start_date == 0" class="done" @click.stop="toggleTodo(todo, 'done')">✅</span>
-                    <span v-else class="done" >
-                        <button @click.stop="toggleTodo(todo, 'stop')">⏹</button>
-                    </span>
-                    <span v-if="selectedFilter==='calendar'" class="delete" @click.stop="deleteTodo(todo)" title="Нет возможности, нет сил сделать">ⓧ</span>
-                </template>
-            </div>
+                        <span  v-if="item.todo.start_date == 0" class="done" @click.stop="toggleTodo(item.todo, 'done')">✅</span>
+                        <span v-else class="done" >
+                            <button @click.stop="toggleTodo(item.todo, 'stop')">⏹</button>
+                        </span>
+                        <span v-if="selectedFilter==='calendar'" class="delete" @click.stop="deleteTodo(item.todo)" title="Нет возможности, нет сил сделать">ⓧ</span>
+                    </template>
+                </div>
+            </template>
         </li>
 
     </ul>
@@ -113,6 +120,36 @@ export default {
         },
         getSortedTodos(){
             return this.applyRowFreeze(this.computeSortedTodos);
+        },
+        // Во вкладке «Все» — разделительная линия на границе групп по коэффициенту (repeat_index / дней_с_last_execution):
+        // сверху — задачи с коэффициентом > 1, снизу — <= 1. Порядок списка не трогаем.
+        separatorIndex() {
+            if (this.selectedFilter !== 'all') return null;
+            const todos = this.getSortedTodos;
+            let seenHigh = false;
+            for (let i = 0; i < todos.length; i++) {
+                const coef = this.coefficient(todos[i]);
+                if (coef > 1) {
+                    seenHigh = true;
+                } else if (seenHigh) {
+                    return i;
+                }
+            }
+            return null;
+        },
+        // Плоский список для v-for: задачи + отдельный элемент-разделитель в позиции separatorIndex.
+        // Один li на элемент (линия — тоже li) — чтобы DOM и ключи оставались простыми.
+        displayItems() {
+            const todos = this.getSortedTodos;
+            const sep = this.separatorIndex;
+            const items = [];
+            todos.forEach((todo, index) => {
+                if (index === sep) {
+                    items.push({ kind: 'separator', key: `separator-${index}` });
+                }
+                items.push({ kind: 'task', key: todo.task_uuid, todo });
+            });
+            return items;
         },
         // Активна ли «заморозка» раскладки. Зависит от currentTime (тик раз в секунду),
         // иначе computed не пересчитается сам по себе и пауза не закончится.
@@ -164,16 +201,9 @@ export default {
                     // Возвращаем отсортированные задачи
                     return sortedTodos;
                 case 'all':
+                    // Сортировка по коэффициенту (дней с last_execution / repeat_index) по убыванию
                     return this.getFilteredTodos().sort((a, b) => {
-                        let sort = function (todo) {
-                            let sort = toNumber(todo.repeat_index);
-                            const match = todo.task_description.toString().match(/(\d+)d/);
-                            if (match) {
-                                sort = match[1]
-                            }
-                            return sort
-                        }
-                        return this.repeat(b)/sort(b) - (this.repeat(a)/sort(a))
+                        return this.coefficient(b) - this.coefficient(a)
                     });
                 case 'today':
                 case 'tomorrow':
@@ -283,6 +313,27 @@ export default {
         },
         repeat(todo){
             return ((new Date().getTime() - todo.last_execution)/(24 * 60 * 60 * 1000)).toFixed(2)
+        },
+        // plan_days из описания задачи: число с «d», отделённое от текста пробелом
+        // (например, «15 минут (составить список практик) 3d» → 3). Нет в описании — 0.
+        parsePlanDays(todo) {
+            if (!todo.task_description) return 0;
+            const m = String(todo.task_description).match(/(?:^|\s)(\d+(?:[.,]\d+)?)d(?!\d)/);
+            return m ? toNumber(m[1]) : 0;
+        },
+        // Коэффициент задачи для вкладки «Все»: дней_с_last_execution / (plan_days «Nd» из описания ? plan_days : repeat_index).
+        // Если в описании нет «Nd» — знаменатель = repeat_index.
+        // Задача без last_execution, с днями <= 0 или с знаменателем <= 0 — 0.
+        // Коэффициент > 1 — сверху разделительной линии, <= 1 — снизу.
+        // По нему же сортируется вкладка «Все» (по убыванию).
+        coefficient(todo) {
+            if (!todo.last_execution) return 0;
+            const days = Number(this.repeat(todo));
+            if (!(days > 0)) return 0;
+            const plan = this.parsePlanDays(todo);
+            const denominator = plan ? plan : toNumber(todo.repeat_index);
+            if (!(denominator > 0)) return 0;
+            return days / denominator;
         },
         closeEditor(todo) {
             this.visiblePopover = null;

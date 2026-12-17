@@ -48,6 +48,21 @@
     content: "\2714";
 }
 
+/* Разделительная линия во вкладке «Все»: задачи с коэффициентом > 1 / <= 1 */
+.task-separator {
+    list-style: none;
+    padding: 4px 0;
+    margin: 0;
+}
+
+.task-separator .coefficient-line {
+    border: none;
+    height: 35px;
+    background: #fefefe;
+    border-radius: 2px;
+    margin: 0;
+}
+
 .tasks .buttons{
     float: right;
     position: relative;

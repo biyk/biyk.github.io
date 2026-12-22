@@ -68,8 +68,8 @@
     position: relative;
 }
 
-.task.blue .buttons {
-    background: #424ee8;
+.task .buttons {
+    background: var(--task-bg, #424ee8);
 }
 
 .done {

@@ -19,7 +19,8 @@
         <li
             v-for="item in displayItems"
             :key="item.key"
-            :class="item.kind === 'separator' ? 'task-separator' : ['task', item.todo.task_color, { completed: item.todo.completed || isCompleting(item.todo.task_uuid), 'task-stale': item.todo.__stale }]"
+            :class="item.kind === 'separator' ? 'task-separator' : ['task', { completed: item.todo.completed || isCompleting(item.todo.task_uuid), 'task-stale': item.todo.__stale }]"
+            :style="item.kind === 'separator' ? null : taskStyle(item.todo)"
         >
             <template v-if="item.kind === 'separator'">
                 <!-- Разделительная линия во вкладке «Все»: сверху — задачи с коэффициентом > 1, снизу — <= 1.
@@ -84,6 +85,7 @@ import '../assets/styles/components/TodoList.css';
 import {calcExecutions, makeTaskDone, setTaskCompleted, setTaskToCalendar, sumExecutedMinutesToday, taskDate, taskSort} from "@/utils/tasks.js";
 import {addEvent, deleteEvent, listEvents, patchEvent} from "@/utils/calendar.js";
 import {toNumber} from "@/utils/numbers.js";
+import {coefficientColor} from "@/utils/coefficient-color.js";
 import throttle from 'lodash/throttle';
 import { ensureAuth } from "@/utils/googleAuth.js";
 
@@ -334,6 +336,16 @@ export default {
             const denominator = plan ? plan : toNumber(todo.repeat_index);
             if (!(denominator > 0)) return 0;
             return days / denominator;
+        },
+        // Динамический цвет задачи по коэффициенту: зелёный (c=0) → синий (c=1) → красный (c≥100).
+        // Переменная --task-bg нужна, чтобы кнопки наследовали тот же фон, что и строка задачи.
+        taskStyle(todo) {
+            const { background, color } = coefficientColor(this.coefficient(todo));
+            return {
+                'background-color': background,
+                color,
+                '--task-bg': background,
+            };
         },
         closeEditor(todo) {
             this.visiblePopover = null;

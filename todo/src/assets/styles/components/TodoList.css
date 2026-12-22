@@ -63,6 +63,16 @@
     margin: 0;
 }
 
+/* Счётчик задач над линией: ∑: 3 (5) */
+.task-separator .coefficient-sum {
+    float: left;
+    margin: 0 0 0 6px;
+    font-size: 13px;
+    font-weight: bold;
+    color: #555;
+    line-height: 13px;
+}
+
 .tasks .buttons{
     float: right;
     position: relative;

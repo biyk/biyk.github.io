@@ -230,6 +230,51 @@ describe('сортировка и разделительная линия во �
         );
     });
 
+    it('в сепараторе выводится количество задач с коэффициентом > 1 и общее число задач', async () => {
+        // коэф: А = 4/1 = 4, Б = 3/1 = 3, В = 2/1 = 2, Г = 1/1 = 1, Д = 0,5/1 = 0,5
+        const todos = [
+            makeTodo('a', 'А', 1, 4),
+            makeTodo('b', 'Б', 1, 3),
+            makeTodo('c', 'В', 1, 2),
+            makeTodo('d', 'Г', 1, 1),
+            makeTodo('e', 'Д', 1, 0.5),
+        ];
+        const wrapper = await mountAll(todos);
+        expect(titlesOrder(wrapper)).toEqual(['А', 'Б', 'В', 'Г', 'Д']);
+        const separators = wrapper.findAll('.task-separator');
+        expect(separators.length).toBe(1);
+        expect(separators[0].find('.coefficient-sum').text().trim()).toBe('∑: 3 (5)');
+    });
+
+    it('в скобках — общее число задач во вкладке «Все»', async () => {
+        const todos = [
+            makeTodo('a', 'А', 3, 4), // коэф 4/3 = 1,33 > 1 — над линией
+            makeTodo('b', 'Б', 1, 2), // коэф 2/1 = 2 > 1 — над линией
+            makeTodo('c', 'В', 2, 1), // коэф 0,5 — под линией
+        ];
+        const wrapper = await mountAll(todos);
+        expect(titlesOrder(wrapper)).toEqual(['Б', 'А', 'В']);
+        expect(wrapper.find('.task-separator .coefficient-sum').text().trim()).toBe('∑: 2 (3)');
+    });
+
+    it('если все задачи с коэффициентом > 1, линия не рисуется', async () => {
+        const todos = [
+            makeTodo('a', 'А', 3, 4),
+            makeTodo('b', 'Б', 1, 3),
+        ];
+        const wrapper = await mountAll(todos);
+        expect(wrapper.findAll('.task-separator').length).toBe(0);
+    });
+
+    it('если все задачи с коэффициентом <= 1, линия не рисуется', async () => {
+        const todos = [
+            makeTodo('a', 'А', 2, 1), // коэф 0,5
+            makeTodo('b', 'Б', 4, 1), // коэф 0,25
+        ];
+        const wrapper = await mountAll(todos);
+        expect(wrapper.findAll('.task-separator').length).toBe(0);
+    });
+
     it('в других фильтрах линия не показывается', async () => {
         mocks.calcExecutions.mockResolvedValue({ today: 0, week: 0, month: 0, averageCalc: 0, prevAvg: 0, today_points: 0, h24_time: 0 });
         const todos = [

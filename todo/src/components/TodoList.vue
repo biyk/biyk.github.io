@@ -23,8 +23,10 @@
             :style="item.kind === 'separator' ? null : taskStyle(item.todo)"
         >
             <template v-if="item.kind === 'separator'">
-                <!-- Разделительная линия во вкладке «Все»: сверху — задачи с коэффициентом > 1, снизу — <= 1.
-                     Порядок списка не меняется, линия встаёт на естественной границе. -->
+                <!-- Разделительная линия во вкладке «Все»: сверху — задачи с коэффициентом > 1,
+                     снизу — <= 1. Порядок списка не меняется, линия встаёт на естественной границе.
+                     Рядом с линией — количество задач над ней и общее число задач вида «∑: 3 (5)». -->
+                <div class="coefficient-sum">{{ formattedHighSum }}</div>
                 <hr class="coefficient-line">
             </template>
             <template v-else>
@@ -138,6 +140,20 @@ export default {
                 }
             }
             return null;
+        },
+        // Количество задач над разделительной линией (с коэффициентом > 1) и общее число задач
+        // во вкладке «Все». Показывается рядом с линией вида «∑: 3 (5)».
+        highCount() {
+            if (this.selectedFilter !== 'all') return 0;
+            let count = 0;
+            for (const todo of this.getSortedTodos) {
+                if (this.coefficient(todo) <= 1) break; // дальше только <= 1 (сорт по убыванию)
+                count++;
+            }
+            return count;
+        },
+        formattedHighSum() {
+            return `∑: ${this.highCount} (${this.getSortedTodos.length})`;
         },
         // Плоский список для v-for: задачи + отдельный элемент-разделитель в позиции separatorIndex.
         // Один li на элемент (линия — тоже li) — чтобы DOM и ключи оставались простыми.

@@ -1,1 +1,1 @@
-window.version = '0.6.11'
+window.version = '0.6.12'

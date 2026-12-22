@@ -337,7 +337,7 @@ export default {
             if (!(denominator > 0)) return 0;
             return days / denominator;
         },
-        // Динамический цвет задачи по коэффициенту: зелёный (c=0) → синий (c=1) → красный (c≥100).
+        // Динамический цвет задачи по коэффициенту: зелёный (c=0) → синий (c=1) → красный (c=1,6) → пурпурный (c≥100).
         // Переменная --task-bg нужна, чтобы кнопки наследовали тот же фон, что и строка задачи.
         taskStyle(todo) {
             const { background, color } = coefficientColor(this.coefficient(todo));

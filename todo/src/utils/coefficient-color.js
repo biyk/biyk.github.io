@@ -1,10 +1,11 @@
 // Динамический градиент цвета задачи по коэффициенту (см. coefficient в TodoList.vue).
 //
 // Шкала (кусочно-линейная интерполяция в RGB):
-//   0 ≤ c ≤ 1   → lerp(green → blue):   c=0 зелёный,  c=1 синий
-//   1 ≤ c ≤ 100 → lerp(blue  → red):    c=1 синий,    c=100 красный
-//   c ≥ 100     → красный (кламп)
-//   c < 0       → зелёный (кламп)
+//   c ≤ 0       → зелёный (кламп)
+//   0 ≤ c ≤ 1   → lerp(green → blue):   c=0 зелёный,     c=1 синий
+//   1 ≤ c ≤ 1,6 → lerp(blue  → red):    c=1 синий,       c=1,6 красный
+//   1,6 ≤ c ≤ 100 → lerp(red → purple): c=1,6 красный,   c=100 пурпурный
+//   c ≥ 100     → пурпурный (кламп)
 //
 // Эталонные цвета взяты из статичной палитры TodoList.css
 // (.task.green / .task.blue / .task.red), чтобы градиент стыковался с базой.
@@ -12,9 +13,13 @@
 const GREEN = '#30f339';
 const BLUE = '#424ee8';
 const RED = '#f46d6d';
+const PURPLE = '#c71585';
 
-// Порог, выше которого коэффициент считается «просроченным» → красный.
-const RED_AT = 100;
+// Граница «сверхпросрочки»: коэффициент >= PURPLE_AT застывает в пурпурном.
+const PURPLE_AT = 100;
+// Коэффициент, при котором градиент достигает красного (конец синего→красного,
+// начало красного→пурпурного).
+const RED_AT = 1.6;
 
 function hexToRgb(hex) {
     const h = hex.replace('#', '');
@@ -63,11 +68,16 @@ export function coefficientColor(c) {
     if (!Number.isFinite(coef)) coef = 0; // NaN/undefined → зелёный
 
     let background;
-    if (coef <= 1) {
-        // зелёный → синий (включая кламп c < 0 в зелёный)
+    if (coef <= 0) {
+        background = GREEN;
+    } else if (coef <= 1) {
+        // зелёный → синий
         background = lerpRgb(GREEN, BLUE, coef);
+    } else if (coef >= PURPLE_AT) {
+        background = PURPLE;
     } else if (coef >= RED_AT) {
-        background = RED;
+        // красный → пурпурный на участке (RED_AT, PURPLE_AT)
+        background = lerpRgb(RED, PURPLE, (coef - RED_AT) / (PURPLE_AT - RED_AT));
     } else {
         // синий → красный на участке (1, RED_AT)
         background = lerpRgb(BLUE, RED, (coef - 1) / (RED_AT - 1));
@@ -77,4 +87,4 @@ export function coefficientColor(c) {
     return { background, color };
 }
 
-export const COEFFICIENT_COLOR_ANCHORS = { GREEN, BLUE, RED, RED_AT };
+export const COEFFICIENT_COLOR_ANCHORS = { GREEN, BLUE, RED, PURPLE, RED_AT, PURPLE_AT };

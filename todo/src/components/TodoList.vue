@@ -25,7 +25,7 @@
             <template v-if="item.kind === 'separator'">
                 <!-- Разделительная линия во вкладке «Все»: сверху — задачи с коэффициентом > 1,
                      снизу — <= 1. Порядок списка не меняется, линия встаёт на естественной границе.
-                     Рядом с линией — сумма ориентировочного времени задач над ней: «3 ч. 40 мин.» -->
+                     Рядом с линией — количество задач и сумма их ориентировочного времени: «∑: 3 (1 ч. 40 мин.)». -->
                 <div class="coefficient-sum">{{ formattedHighSum }}</div>
                 <hr class="coefficient-line">
             </template>
@@ -141,6 +141,16 @@ export default {
             }
             return null;
         },
+        // Количество задач над разделительной линией (с коэффициентом > 1).
+        highCount() {
+            if (this.selectedFilter !== 'all') return 0;
+            let count = 0;
+            for (const todo of this.getSortedTodos) {
+                if (this.coefficient(todo) <= 1) break; // дальше только <= 1 (сорт по убыванию)
+                count++;
+            }
+            return count;
+        },
         // Суммарное ориентировочное время задач над разделительной линией (коэффициент > 1).
         // В минутах, затем форматируется как «3 ч. 40 мин.» в formattedTotalTime.
         totalTimeMinutes() {
@@ -162,7 +172,7 @@ export default {
             return `${minutes} мин.`;
         },
         formattedHighSum() {
-            return this.formattedTotalTime;
+            return `∑: ${this.highCount} (${this.formattedTotalTime})`;
         },
         // Плоский список для v-for: задачи + отдельный элемент-разделитель в позиции separatorIndex.
         // Один li на элемент (линия — тоже li) — чтобы DOM и ключи оставались простыми.

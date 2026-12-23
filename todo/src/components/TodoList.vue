@@ -25,7 +25,8 @@
             <template v-if="item.kind === 'separator'">
                 <!-- Разделительная линия во вкладке «Все»: сверху — задачи с коэффициентом > 1,
                      снизу — <= 1. Порядок списка не меняется, линия встаёт на естественной границе.
-                     Рядом с линией — количество задач над ней и общее число задач вида «∑: 3 (5)». -->
+                     Рядом с линией — количество задач над ней и сумма их ориентировочного
+                     времени вида «∑: 3 (1 ч. 40 мин.)». -->
                 <div class="coefficient-sum">{{ formattedHighSum }}</div>
                 <hr class="coefficient-line">
             </template>
@@ -141,8 +142,9 @@ export default {
             }
             return null;
         },
-        // Количество задач над разделительной линией (с коэффициентом > 1) и общее число задач
-        // во вкладке «Все». Показывается рядом с линией вида «∑: 3 (5)».
+        // Количество задач над разделительной линией (с коэффициентом > 1) и суммарное
+        // ориентировочное время этих задач в формате «12 ч. 46 мин.». Показывается рядом
+        // с линией вида «∑: 3 (1 ч. 40 мин.)».
         highCount() {
             if (this.selectedFilter !== 'all') return 0;
             let count = 0;
@@ -152,8 +154,28 @@ export default {
             }
             return count;
         },
+        // Суммарное ориентировочное время задач над разделительной линией (коэффициент > 1)
+        // в минутах — сумма чисел в скобках в начале этих строк.
+        totalTimeMinutes() {
+            if (this.selectedFilter !== 'all') return 0;
+            let sum = 0;
+            for (const todo of this.getSortedTodos) {
+                if (this.coefficient(todo) <= 1) break; // дальше только <= 1 (сорт по убыванию)
+                sum += Number(todo.task_time) || 0;
+            }
+            return Math.round(sum * 100) / 100;
+        },
+        formattedTotalTime() {
+            const total = Math.round(this.totalTimeMinutes);
+            const hours = Math.floor(total / 60);
+            const minutes = total % 60;
+            if (hours > 0) {
+                return minutes > 0 ? `${hours} ч. ${minutes} мин.` : `${hours} ч.`;
+            }
+            return `${minutes} мин.`;
+        },
         formattedHighSum() {
-            return `∑: ${this.highCount} (${this.getSortedTodos.length})`;
+            return `∑: ${this.highCount} (${this.formattedTotalTime})`;
         },
         // Плоский список для v-for: задачи + отдельный элемент-разделитель в позиции separatorIndex.
         // Один li на элемент (линия — тоже li) — чтобы DOM и ключи оставались простыми.

@@ -425,7 +425,8 @@ export async function makeTaskDone(task, store, options = {}) {
     }
     if (deleted) {
         task_date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1, 0).getTime();
-    } else {
+    } else if (!paused) {
+        // пауза — не выполнение, дату последнего выполнения не сдвигаем
         last_execution = now.getTime();
     }
 

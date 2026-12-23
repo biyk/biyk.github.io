@@ -103,6 +103,7 @@ describe('makeTaskDone: маркер паузы task_finish_date=1 в той ж�
         const upd = lastCall(dispatch, 'todos/updateTodo');
         expect(upd.task_finish_date).toBe(1);   // маркер паузы, а не 0 (как при стопе)
         expect(upd.start_date).toBe(0);          // таймер остановлен
+        expect(upd.last_execution).toBe(String(now)); // пауза НЕ сдвигает дату последнего выполнения
         expect(upd.number_of_executions).toBe(1); // серия не теряется
 
         const hero = lastCall(dispatch, 'hero/updateHero');

@@ -230,31 +230,51 @@ describe('сортировка и разделительная линия во �
         );
     });
 
-    it('в сепараторе выводится количество задач с коэффициентом > 1 и общее число задач', async () => {
+    it('в сепараторе выводится количество задач с коэффициентом > 1 и сумма их ориентировочного времени в минутах', async () => {
         // коэф: А = 4/1 = 4, Б = 3/1 = 3, В = 2/1 = 2, Г = 1/1 = 1, Д = 0,5/1 = 0,5
         const todos = [
-            makeTodo('a', 'А', 1, 4),
-            makeTodo('b', 'Б', 1, 3),
-            makeTodo('c', 'В', 1, 2),
-            makeTodo('d', 'Г', 1, 1),
-            makeTodo('e', 'Д', 1, 0.5),
+            makeTodo('a', 'А', 1, 4, { task_time: 70 }),
+            makeTodo('b', 'Б', 1, 3, { task_time: 20 }),
+            makeTodo('c', 'В', 1, 2, { task_time: 10 }),
+            makeTodo('d', 'Г', 1, 1, { task_time: 15 }),
+            makeTodo('e', 'Д', 1, 0.5, { task_time: 5 }),
         ];
         const wrapper = await mountAll(todos);
         expect(titlesOrder(wrapper)).toEqual(['А', 'Б', 'В', 'Г', 'Д']);
         const separators = wrapper.findAll('.task-separator');
         expect(separators.length).toBe(1);
-        expect(separators[0].find('.coefficient-sum').text().trim()).toBe('∑: 3 (5)');
+        // над линией А, Б, В: 70 + 20 + 10 = 100 минут = 1 ч. 40 мин. (Г и Д под линией не считаются)
+        expect(separators[0].find('.coefficient-sum').text().trim()).toBe('∑: 3 (1 ч. 40 мин.)');
     });
 
-    it('в скобках — общее число задач во вкладке «Все»', async () => {
+    it('в скобках — сумма времени только задач над линией, в формате «ч. мин.»', async () => {
         const todos = [
-            makeTodo('a', 'А', 3, 4), // коэф 4/3 = 1,33 > 1 — над линией
-            makeTodo('b', 'Б', 1, 2), // коэф 2/1 = 2 > 1 — над линией
-            makeTodo('c', 'В', 2, 1), // коэф 0,5 — под линией
+            makeTodo('a', 'А', 3, 4, { task_time: 30 }), // коэф 4/3 = 1,33 > 1 — над линией
+            makeTodo('b', 'Б', 1, 2, { task_time: 45 }), // коэф 2/1 = 2 > 1 — над линией
+            makeTodo('c', 'В', 2, 1, { task_time: 20 }), // коэф 0,5 — под линией
         ];
         const wrapper = await mountAll(todos);
         expect(titlesOrder(wrapper)).toEqual(['Б', 'А', 'В']);
-        expect(wrapper.find('.task-separator .coefficient-sum').text().trim()).toBe('∑: 2 (3)');
+        // над линией 30 + 45 = 75 минут = 1 ч. 15 мин. (В под линией не считается)
+        expect(wrapper.find('.task-separator .coefficient-sum').text().trim()).toBe('∑: 2 (1 ч. 15 мин.)');
+    });
+
+    it('меньше часа — только минуты, ровные часы — без «0 мин.»', async () => {
+        const shortTodos = [
+            makeTodo('a', 'А', 1, 4, { task_time: 20 }),
+            makeTodo('b', 'Б', 1, 3, { task_time: 15 }),
+            makeTodo('c', 'В', 1, 0.5, { task_time: 10 }),
+        ];
+        const w1 = await mountAll(shortTodos);
+        expect(w1.find('.task-separator .coefficient-sum').text().trim()).toBe('∑: 2 (35 мин.)');
+
+        const hourTodos = [
+            makeTodo('a', 'А', 1, 4, { task_time: 40 }),
+            makeTodo('b', 'Б', 1, 3, { task_time: 20 }),
+            makeTodo('c', 'В', 1, 0.5, { task_time: 10 }),
+        ];
+        const w2 = await mountAll(hourTodos);
+        expect(w2.find('.task-separator .coefficient-sum').text().trim()).toBe('∑: 2 (1 ч.)');
     });
 
     it('если все задачи с коэффициентом > 1, линия не рисуется', async () => {

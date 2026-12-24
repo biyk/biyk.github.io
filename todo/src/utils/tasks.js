@@ -521,7 +521,8 @@ export async function  setTaskCompleted(){
 
 export async function setTaskToCalendar(task, store) {
     //получаем список задач на сегодня
-    store.dispatch("todos/initTodos");
+    if (!store) return;
+    await store.dispatch("todos/initTodos");
 
     //список всех задач
     let all = store.getters["todos/getTodos"].sort((a, b) => a.task_sort - b.task_sort);

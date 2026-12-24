@@ -276,7 +276,9 @@ export default {
     },
     methods: {
         setTaskCompleted,
-        setTaskToCalendar,
+        async setTaskToCalendar() {
+            await setTaskToCalendar(null, this.$store);
+        },
         taskDate,
         taskSort,
         toNumber,
